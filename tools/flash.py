@@ -10,7 +10,7 @@ import tempfile
 
 NVS_START, NVS_END = 0x9000, 0xE000
 
-image = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/stage4a-merged.bin")
+image = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/stage4d-merged.bin")
 port = sys.argv[2] if len(sys.argv) > 2 else "/dev/ttyACM0"
 data = image.read_bytes()
 with tempfile.TemporaryDirectory() as directory:

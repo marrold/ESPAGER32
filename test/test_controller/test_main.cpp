@@ -348,7 +348,7 @@ void test_inactivity_locks_and_returns_home() {
     f.turn(1);
     f.turn(1);
     f.click();
-    const uint32_t timeout = ui::kAutoLocks[ui::kDefaultAutoLock].ms;
+    const uint32_t timeout = ui::kTimeouts[ui::kDefaultTimeout].ms;
     f.controller.tick(timeout - 1);
     TEST_ASSERT_TRUE(f.controller.displayOn());
     f.controller.tick(timeout);
@@ -359,7 +359,7 @@ void test_inactivity_locks_and_returns_home() {
 
 void test_auto_lock_can_be_disabled() {
     Fixture f;
-    f.controller.setAutoLock(0);
+    f.controller.setTimeout(0);
     f.controller.tick(100000000U);
     TEST_ASSERT_TRUE(f.controller.displayOn());
 }
@@ -387,11 +387,114 @@ void test_settings_toggle_lock_and_choose_light() {
     TEST_ASSERT_TRUE(f.controller.takeLightPreview());
     f.click();
     TEST_ASSERT_TRUE(f.controller.takeSettingsSave());
-    f.turn(1);
+    turnMany(f, 1, 4);
     TEST_ASSERT_TRUE(f.controller.keyLockEnabled());
     f.click();
     TEST_ASSERT_FALSE(f.controller.keyLockEnabled());
     TEST_ASSERT_TRUE(f.controller.takeSettingsSave());
+}
+
+const uint32_t kRemind = ui::kReminders[ui::kDefaultReminder].ms;
+
+bool remindsAt(Fixture& f, uint32_t now) {
+    f.controller.tick(now);
+    return f.controller.takeReminder();
+}
+
+void test_unacknowledged_page_repeats_alert() {
+    Fixture f;
+    f.receive("one");
+    TEST_ASSERT_FALSE(remindsAt(f, kRemind - 1));
+    TEST_ASSERT_EQUAL_UINT32(1, f.controller.reminderRemaining(kRemind - 1));
+    TEST_ASSERT_TRUE(remindsAt(f, kRemind));
+    TEST_ASSERT_FALSE(remindsAt(f, kRemind + 1));
+    TEST_ASSERT_TRUE(remindsAt(f, 2 * kRemind));
+}
+
+void test_screen_timeout_does_not_acknowledge() {
+    Fixture f;
+    f.receive("one");
+    f.controller.tick(ui::kTimeouts[ui::kDefaultTimeout].ms);
+    TEST_ASSERT_TRUE(f.log.anyUnacknowledged());
+}
+
+void test_back_cancel_and_mark_read_acknowledge() {
+    Fixture back;
+    back.receive("one");
+    back.back();
+    TEST_ASSERT_FALSE(back.log.anyUnacknowledged());
+    TEST_ASSERT_EQUAL_UINT32(1, back.log.count(false));
+    TEST_ASSERT_FALSE(remindsAt(back, kRemind));
+
+    Fixture cancel;
+    cancel.receive("one");
+    cancel.click();
+    turnMany(cancel, 1, 3);
+    cancel.click();
+    TEST_ASSERT_FALSE(cancel.log.anyUnacknowledged());
+
+    Fixture read;
+    read.receive("one");
+    read.click();
+    read.click();
+    TEST_ASSERT_FALSE(read.log.anyUnacknowledged());
+}
+
+void test_unseen_page_keeps_alerting() {
+    Fixture f;
+    f.turn(1);
+    f.turn(1);
+    f.click();  // Settings: new pages are not shown.
+    const uint32_t unseen = f.receive("one");
+    f.back();
+    f.receive("two");
+    f.back();
+    TEST_ASSERT_FALSE(f.log.find(unseen)->acknowledged);
+}
+
+void test_locked_back_does_not_acknowledge() {
+    Fixture f;
+    turnScreenOff(f);
+    f.receive("one");
+    f.back();
+    TEST_ASSERT_TRUE(f.log.anyUnacknowledged());
+}
+
+void test_reminder_can_be_disabled() {
+    Fixture f;
+    f.controller.setReminder(0);
+    f.receive("one");
+    TEST_ASSERT_FALSE(remindsAt(f, 100000000U));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, f.controller.reminderRemaining(0));
+}
+
+void test_battery_saver_cycles_through_levels() {
+    Fixture f;
+    turnMany(f, 1, 2);
+    f.click();
+    turnMany(f, 1, 7);
+    TEST_ASSERT_EQUAL(static_cast<int>(ui::Saver::Low), static_cast<int>(f.controller.saver()));
+    f.click();
+    TEST_ASSERT_EQUAL(static_cast<int>(ui::Saver::High), static_cast<int>(f.controller.saver()));
+    f.click();
+    TEST_ASSERT_EQUAL(static_cast<int>(ui::Saver::Off), static_cast<int>(f.controller.saver()));
+    TEST_ASSERT_TRUE(f.controller.takeSettingsSave());
+}
+
+void test_info_returns_to_the_same_page_without_changing_it() {
+    Fixture f;
+    const uint32_t id = f.receive("one");
+    f.click();
+    f.turn(1);
+    f.turn(1);
+    f.click();
+    f.expect(Screen::Info);
+    f.turn(1);
+    f.expect(Screen::Info);
+    f.back();
+    f.expect(Screen::NewPage);
+    TEST_ASSERT_EQUAL_UINT32(id, f.controller.currentId());
+    TEST_ASSERT_EQUAL_UINT32(1, f.log.count(false));
 }
 
 void test_wrap_breaks_words_and_newlines() {
@@ -432,6 +535,14 @@ int main(int, char**) {
     RUN_TEST(test_inactivity_locks_and_returns_home);
     RUN_TEST(test_auto_lock_can_be_disabled);
     RUN_TEST(test_settings_toggle_lock_and_choose_light);
+    RUN_TEST(test_unacknowledged_page_repeats_alert);
+    RUN_TEST(test_screen_timeout_does_not_acknowledge);
+    RUN_TEST(test_back_cancel_and_mark_read_acknowledge);
+    RUN_TEST(test_unseen_page_keeps_alerting);
+    RUN_TEST(test_locked_back_does_not_acknowledge);
+    RUN_TEST(test_reminder_can_be_disabled);
+    RUN_TEST(test_battery_saver_cycles_through_levels);
+    RUN_TEST(test_info_returns_to_the_same_page_without_changing_it);
     RUN_TEST(test_wrap_breaks_words_and_newlines);
     return UNITY_END();
 }

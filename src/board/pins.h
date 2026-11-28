@@ -27,6 +27,9 @@ static constexpr gpio_num_t kBackButton = GPIO_NUM_6;
 static constexpr gpio_num_t kI2cSda = GPIO_NUM_8;
 static constexpr gpio_num_t kI2cScl = GPIO_NUM_18;
 
+// PN532 NFC controller reset (RSTPD_N), active low. Unused: held low.
+static constexpr gpio_num_t kNfcReset = GPIO_NUM_45;
+
 // I2S speaker amplifier. GPIO40 must not also be configured as the TFT reset.
 static constexpr gpio_num_t kSpeakerBitClock = GPIO_NUM_46;
 static constexpr gpio_num_t kSpeakerWordSelect = GPIO_NUM_40;

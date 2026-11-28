@@ -19,6 +19,38 @@ void deselectSpiDevices() {
     }
 }
 
+constexpr uint8_t kDriverSteps = 16U;
+uint8_t wantedStep = kDriverSteps;
+uint8_t currentStep = 0;  // Zero is off.
+portMUX_TYPE backlightLock = portMUX_INITIALIZER_UNLOCKED;
+
+// The AW9364 turns on at full current. Each short low pulse then steps it down
+// one of 16 levels, wrapping round. Holding it low for 3 ms turns it off.
+void applyStep(uint8_t step) {
+    if (step == 0U) {
+        digitalWrite(kTftBacklight, LOW);
+        delay(3);
+        currentStep = 0;
+        return;
+    }
+    if (currentStep == 0U) {
+        digitalWrite(kTftBacklight, HIGH);
+        delayMicroseconds(30);
+        currentStep = kDriverSteps;
+    }
+    const uint8_t pulses = (currentStep + kDriverSteps - step) % kDriverSteps;
+    for (uint8_t i = 0; i < pulses; ++i) {
+        // A stretched low pulse would turn the driver off.
+        portENTER_CRITICAL(&backlightLock);
+        digitalWrite(kTftBacklight, LOW);
+        delayMicroseconds(2);
+        digitalWrite(kTftBacklight, HIGH);
+        portEXIT_CRITICAL(&backlightLock);
+        delayMicroseconds(2);
+    }
+    currentStep = step;
+}
+
 }  // namespace
 
 void begin() {
@@ -26,6 +58,7 @@ void begin() {
     gpio_deep_sleep_hold_dis();
     gpio_hold_dis(kSharedPeripheralPower);
     gpio_hold_dis(kTftBacklight);
+    gpio_hold_dis(kNfcReset);
 
     // Keep bus clients deselected before any library starts the shared SPI bus.
     deselectSpiDevices();
@@ -53,10 +86,13 @@ void begin() {
     digitalWrite(kRfSwitch0, HIGH);
 }
 
-void setBacklight(bool enabled) {
-    // The board uses an AW9364. Holding the input low disables it; a rising
-    // enable selects full brightness, which is sufficient for Stage 1.
-    digitalWrite(kTftBacklight, enabled ? HIGH : LOW);
+void setBacklight(bool enabled) { applyStep(enabled ? wantedStep : 0U); }
+
+void setBrightness(uint8_t level) {
+    if (level < 1U) level = 1U;
+    if (level > kDriverSteps / 2U) level = kDriverSteps / 2U;
+    wantedStep = static_cast<uint8_t>(level * 2U);
+    if (currentStep != 0U) applyStep(wantedStep);
 }
 
 const char* wakeCauseName(esp_sleep_wakeup_cause_t cause) {
@@ -86,6 +122,8 @@ const char* wakeCauseName(esp_sleep_wakeup_cause_t cause) {
     digitalWrite(kSharedPeripheralPower, LOW);
     gpio_hold_en(kSharedPeripheralPower);
     gpio_hold_en(kTftBacklight);
+    digitalWrite(kNfcReset, LOW);
+    gpio_hold_en(kNfcReset);
     gpio_deep_sleep_hold_en();
 
     rtc_gpio_deinit(kBackButton);

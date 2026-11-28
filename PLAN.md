@@ -264,6 +264,30 @@ is available. Reception order must still be retained without wall-clock time.
 - Delete, archive, read, and unread operations remain correct after restart.
 - Full-storage behavior is deterministic and explained in the UI.
 
+### Later: message groups
+
+Idea, not part of the current work: some RICs are shared feeds (for example
+weather) where read and unread state, repeating alerts and eviction behave
+differently from personal pages. Options to decide:
+
+- Home items `Inbox` and `Groups` replacing `Unread` and `Read`; Inbox shows all
+  personal pages, newest first, with unread ones marked and an `Unread only`
+  filter in the hold menu.
+- Groups lists each named group, opening its own message stream.
+- Per-group settings: alert sound or silent, wake the screen or not, repeat
+  reminders (off by default), and its own message limit so a busy feed cannot
+  evict personal pages.
+- Optionally keep only the latest message for feeds where old ones are useless.
+
+Needs RIC configuration (names and personal or group type).
+
+### Later: deep sleep
+
+Not part of the current work. Consider after measuring current in the Low and
+High battery saver levels. Waking the processor on preamble detection leaves the
+rest of the preamble and the 64-byte FIFO to cover the restart. Also check board
+parts left powered, such as the NFC controller, which Bruce powers down.
+
 ### Later: AFSK data app
 
 Idea, not part of the current work: an app that sends and receives data as audio
@@ -295,10 +319,25 @@ Idea, not part of the current work: use infrared to clone one pager onto another
 or to update a pager's settings. Transfer the RIC configuration and settings only,
 not stored messages.
 
-To confirm before implementing: IR transmit and receive hardware on this board
-(Bruce lists transmit on GPIO2 and receive on GPIO1), the transfer format and its
-integrity check, whether the receiving pager must be put into an accept mode, and
-whether the sender is another pager, a separate programmer, or both.
+The IR hardware, its speed limit (about 2 kbit/s) and a proposed protocol with
+integrity check and accept mode are in [HARDWARE.md](HARDWARE.md).
+
+To confirm before implementing: the protocol timing on real hardware, and whether
+the sender is another pager, a separate programmer, or both.
+
+### Optional: ESP-NOW paging
+
+Optional, not part of the current work: deliver pages between ESP32 devices over
+ESP-NOW, alongside POCSAG reception.
+
+To decide before implementing:
+
+- Whether the pager only receives, or also sends and acknowledges. Transmitting is
+  currently outside the project scope (see Safety and scope).
+- Message format, addressing (for example reusing RICs), and how senders are
+  authenticated and messages encrypted.
+- Power cost. ESP-NOW needs the Wi-Fi radio listening, which conflicts with light
+  sleep and the current rule of leaving Wi-Fi off, so it should be off by default.
 
 ## Stage 4: aggressive power saving
 

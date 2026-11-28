@@ -33,7 +33,10 @@ constexpr uint8_t kMdmcfg2 = 0x12U;
 constexpr uint8_t kMdmcfg1 = 0x13U;
 constexpr uint8_t kMdmcfg0 = 0x14U;
 constexpr uint8_t kDeviatn = 0x15U;
+constexpr uint8_t kMcsm2 = 0x16U;
 constexpr uint8_t kMcsm0 = 0x18U;
+constexpr uint8_t kWorevt1 = 0x1EU;
+constexpr uint8_t kWorevt0 = 0x1FU;
 constexpr uint8_t kFoccfg = 0x19U;
 constexpr uint8_t kBscfg = 0x1AU;
 constexpr uint8_t kAgcctrl2 = 0x1BU;
@@ -64,6 +67,14 @@ constexpr uint8_t kScal = 0x33U;
 constexpr uint8_t kSrx = 0x34U;
 constexpr uint8_t kSidle = 0x36U;
 constexpr uint8_t kSfrx = 0x3AU;
+constexpr uint8_t kSwor = 0x38U;
+constexpr uint8_t kSworrst = 0x3CU;
+
+// Wake-on-radio timing with a 26 MHz crystal: an event every 750 / 26 MHz times
+// 10400, which is 300 ms. The first receive timeout setting is then 12.5% of it,
+// about 37 ms. The preamble lasts 480 ms at 1200 baud.
+constexpr uint16_t kWorEvent0 = 10400U;
+constexpr uint32_t kSyncWaitMs = 700U;
 
 struct RegisterValue {
     uint8_t address;
@@ -79,7 +90,7 @@ constexpr RegisterValue kPocsag512Profile[] = {
     {kFreq2, 0x10}, {kFreq1, 0xE0}, {kFreq0, 0x7E},
     {kMdmcfg4, 0xF5}, {kMdmcfg3, 0x83}, {kMdmcfg2, 0x00},
     {kMdmcfg1, 0x02}, {kMdmcfg0, 0x00}, {kDeviatn, 0x13},
-    {kMcsm0, 0x18}, {kFoccfg, 0x16}, {kBscfg, 0x6C},
+    {kMcsm2, 0x07}, {kMcsm0, 0x18}, {kFoccfg, 0x16}, {kBscfg, 0x6C},
     {kAgcctrl2, 0x07}, {kAgcctrl1, 0x00}, {kAgcctrl0, 0x91},
     {kWorctrl, 0xFB}, {kFrend1, 0x56}, {kFrend0, 0x10},
     {kFscal3, 0xE9}, {kFscal2, 0x2A}, {kFscal1, 0x00}, {kFscal0, 0x1F},
@@ -164,6 +175,7 @@ bool PocsagReceiver::begin(SPIClass& spi) {
     pinMode(board::kCc1101Cs, OUTPUT);
     digitalWrite(board::kCc1101Cs, HIGH);
     pinMode(board::kCc1101Gdo0, INPUT);
+    pinMode(board::kCc1101Gdo2, INPUT);
 
     if (!resetChip()) return false;
     partNumber_ = readRegister(kPartnum, true);
@@ -241,7 +253,7 @@ void PocsagReceiver::receiveTask(void* context) {
     }
 }
 
-void PocsagReceiver::beginSleepListen(bool inverted) {
+void PocsagReceiver::beginSleepListen(bool inverted, bool dutyCycle) {
     if (!ready_) return;
     pauseRequested_ = true;
     while (!paused_) delay(1);
@@ -255,13 +267,40 @@ void PocsagReceiver::beginSleepListen(bool inverted) {
     writeRegister(kSync1, static_cast<uint8_t>(sync >> 8U));
     writeRegister(kSync0, static_cast<uint8_t>(sync & 0xFFU));
     writeRegister(kMdmcfg2, 0x01);  // 2-FSK, 15 of 16 sync bits must match.
+    dutyCycle_ = dutyCycle;
+    if (dutyCycle) {
+        // GDO2 rises once 16 bits of preamble are seen. That also holds the
+        // receiver on past its timeout until the sync word.
+        writeRegister(kIocfg2, 0x08);
+        writeRegister(kPktctrl1, 0x80);  // Preamble quality threshold of 16.
+        writeRegister(kMcsm2, 0x08);     // Timeout unless preamble or sync found.
+        writeRegister(kWorevt1, static_cast<uint8_t>(kWorEvent0 >> 8U));
+        writeRegister(kWorevt0, static_cast<uint8_t>(kWorEvent0 & 0xFFU));
+        writeRegister(kWorctrl, 0x78);  // Run and calibrate the RC oscillator.
+    }
     restartSleepListen();
+}
+
+bool PocsagReceiver::awaitSync(IdleHandler onIdle) {
+    const uint32_t started = millis();
+    while (millis() - started < kSyncWaitMs) {
+        if (digitalRead(board::kCc1101Gdo0) == HIGH) return true;
+        onIdle();
+        delay(2);
+    }
+    return false;
 }
 
 void PocsagReceiver::restartSleepListen() {
     strobe(kSidle);
     strobe(kSfrx);
-    strobe(kSrx);
+    if (dutyCycle_) {
+        // Any SPI access wakes the radio, so leave it alone after this.
+        strobe(kSworrst);
+        strobe(kSwor);
+    } else {
+        strobe(kSrx);
+    }
 }
 
 uint8_t PocsagReceiver::receivedBytes() {
@@ -320,13 +359,14 @@ bool PocsagReceiver::listen(PageHandler onPage, IdleHandler onIdle) {
 }
 
 void PocsagReceiver::checkSleepListen() {
-    if (digitalRead(board::kCc1101Gdo0) == LOW && marcState() != kStateReceive) {
-        restartSleepListen();
-    }
+    if (digitalRead(board::kCc1101Gdo0) == HIGH) return;
+    // Reading the state would wake a duty-cycling radio, so just restart it.
+    if (dutyCycle_ || marcState() != kStateReceive) restartSleepListen();
 }
 
 void PocsagReceiver::endSleepListen() {
     if (!ready_) return;
+    dutyCycle_ = false;
     configure();  // Restore the asynchronous profile.
     pauseRequested_ = false;
     while (paused_) delay(1);

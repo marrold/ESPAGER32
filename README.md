@@ -42,11 +42,11 @@ pio device monitor --baud 115200
 
 ## Flash a packaged image
 
-The current image is `artifacts/stage4a-merged.bin`. Flash it with the helper,
+The current image is `artifacts/stage4d-merged.bin`. Flash it with the helper,
 which skips the settings (NVS) partition so saved settings survive:
 
 ```sh
-tools/flash.py artifacts/stage4a-merged.bin /dev/ttyACM0
+tools/flash.py artifacts/stage4d-merged.bin /dev/ttyACM0
 ```
 
 Writing the merged image directly at offset 0 also works but erases saved
@@ -76,19 +76,39 @@ resetting or powering on the board.
 
 ## Screen off and key lock
 
-The screen turns off through `Screen off`, or after a configurable idle time
-(`Auto lock`, 30 seconds by default). Reception continues. With key lock off, a
-wheel or Back press turns it on. With key lock on (the default), a first press
-turns the screen on, a second press starts unlocking, and the wheel must then
-move the dot to one end and the other within six seconds. A new page lights the
-screen and is shown; untouched, it turns off again after ten seconds.
+The screen turns off through `Screen off`, or after `Timeout` (30 seconds by
+default). Reception continues. With key lock off, a wheel or Back press turns it
+on. With key lock on (the default), a first press turns the screen on, a second
+press starts unlocking, and the wheel must then move the dot to one end and the
+other within six seconds. A new page lights the screen and is shown; untouched,
+it turns off again after ten seconds when locked or woken by that page.
 
-## Sleep
+## Message details
 
-With the screen off, the processor light sleeps and the radio listens by itself,
-waking it on a sync word or a button press. It does **not** sleep while connected
-to a computer over USB (a charger is intended not to count). `Sleep: Off` in
-Settings disables it. Diagnostics shows sleep and wake counts.
+Each message shows its reception date and time once the clock has been set. Press
+the wheel and choose `Info` for the full timestamp, RIC, function, length, status,
+reception errors, and message number.
+
+## Repeating alert
+
+A page is acknowledged by marking it read, deleting it, or pressing Back or
+choosing Cancel after it has been on screen unlocked. Until then the sound and
+LEDs repeat every `Remind` interval (15 minutes by default, or off). A screen
+timeout does not acknowledge. `Brightness` sets the backlight, 1 to 8 (default 5). The processor runs at
+80 MHz, and the unused NFC controller is held in reset.
+
+## Battery saver
+
+| Level | Behaviour with the screen off |
+|---|---|
+| Off | Processor keeps running; the radio receives continuously |
+| Low (default) | Processor light sleeps; the radio receives continuously and wakes it on a sync word |
+| High (experimental) | The radio also sleeps, checking for a preamble about every 300 ms |
+
+In High, a transmission whose preamble is missed is probably lost. Neither sleep
+level applies while connected to a computer over USB (a charger is intended not
+to count). Diagnostics shows sleep and wake counts. Wi-Fi and Bluetooth are
+never started.
 
 If flashing fails because the pager is asleep, wake it with a button and retry,
 or hold the wheel button while plugging it in to enter the bootloader.

@@ -8,6 +8,7 @@
 #include "board/battery.h"
 #include "board/board.h"
 #include "board/leds.h"
+#include "board/nfc.h"
 #include "board/pins.h"
 #include "clock/time_page.h"
 #include "power/light_sleep.h"
@@ -32,8 +33,11 @@ constexpr const char* kRingtoneKey = "ringtone";
 constexpr const char* kLedKey = "led";
 constexpr const char* kKeyLockKey = "keylock";
 constexpr uint32_t kSplashMs = 1500U;
-constexpr const char* kAutoLockKey = "autolock";
-constexpr const char* kSleepKey = "sleep";
+constexpr const char* kTimeoutKey = "autolock";
+constexpr const char* kSleepKey = "sleep";  // Replaced by the battery saver level.
+constexpr const char* kSaverKey = "saver";
+constexpr const char* kReminderKey = "remind";
+constexpr const char* kBrightnessKey = "backlight";
 constexpr const char* kPolarityKey = "inverted";
 // How long the screen must have been off before sleeping.
 constexpr uint32_t kSleepDelayMs = 500U;
@@ -153,7 +157,8 @@ void processPage(const pocsag::Page& page) {
         diagnostics.clockNow = clockNow();
         return;
     }
-    const uint32_t id = messages.add(page.ric, page.function, text, millis(), clockNow());
+    const uint32_t id = messages.add(page.ric, page.function, text, millis(), clockNow(),
+                                     page.correctedBits, page.uncorrectableCodewords);
     Serial.printf("POCSAG page: RIC=%lu function=%u%s text=\"%s\"\n",
                   static_cast<unsigned long>(page.ric), page.function,
                   id == 0U ? " (duplicate)" : "", text.c_str());
@@ -187,9 +192,9 @@ bool buttonHeld() {
 bool maySleep(uint32_t now) {
     // A computer on USB keeps the processor awake, so that logging and flashing
     // keep working.
-    return !controller.displayOn() && controller.sleepEnabled() && receiver.ready() &&
+    return !controller.displayOn() && controller.saver() != ui::Saver::Off && receiver.ready() &&
            now - screenOffSinceMs >= kSleepDelayMs && !Serial.isPlugged() && !beeper.playing() &&
-           !lights.active() && !buttonHeld();
+           !lights.active() && !buttonHeld() && !controller.reminderDue(now);
 }
 
 void onSleepingPage(const pocsag::Page& page) {
@@ -197,28 +202,46 @@ void onSleepingPage(const pocsag::Page& page) {
     processPage(page);
 }
 
-// Light sleep until a button is pressed or a page needs showing or sounding.
+void listenForPage() {
+    ++diagnostics.radioWakes;
+    if (!receiver.listen(onSleepingPage, serviceAlerts)) ++diagnostics.falseWakes;
+}
+
+// Light sleep until a button is pressed or something needs showing or sounding.
 void sleepUntilNeeded() {
+    const bool dutyCycle = controller.saver() == ui::Saver::High;
     learnPolarity();
-    receiver.beginSleepListen(signalInverted);
+    receiver.beginSleepListen(signalInverted, dutyCycle);
     receivePages();  // Any decoded while handing the radio over.
-    while (!controller.displayOn() && !beeper.playing() && !lights.active()) {
+    while (!controller.displayOn() && !beeper.playing() && !lights.active() &&
+           !controller.reminderDue(millis())) {
+        // Wake for the repeating alert, or sooner to check on the radio.
+        uint32_t limit = kSleepCheckMs;
+        const uint32_t reminder = controller.reminderRemaining(millis());
+        if (reminder < limit) limit = reminder;
+
         const uint32_t started = millis();
         ++diagnostics.sleeps;
         // GDO0 may already be high if a sync word arrived while preparing.
         const power::Wake wake = digitalRead(board::kCc1101Gdo0) == HIGH
                                      ? power::Wake::Radio
-                                     : power::lightSleep(kSleepCheckMs);
+                                     : power::lightSleep(limit, dutyCycle);
         asleepMs += millis() - started;
 
         if (wake == power::Wake::Button) {
             input.ignoreHeld();
             controller.wake(millis());
         } else if (wake == power::Wake::Radio) {
-            ++diagnostics.radioWakes;
-            if (!receiver.listen(onSleepingPage, serviceAlerts)) ++diagnostics.falseWakes;
+            listenForPage();
+        } else if (wake == power::Wake::Preamble) {
+            ++diagnostics.preambleWakes;
+            if (receiver.awaitSync(serviceAlerts)) {
+                listenForPage();
+            } else {
+                receiver.restartSleepListen();
+            }
         } else {
-            receiver.checkSleepListen();
+            if (limit == kSleepCheckMs) receiver.checkSleepListen();
             if (Serial.isPlugged()) break;
         }
     }
@@ -270,12 +293,20 @@ void setup() {
     controller.setKeyLockEnabled(settings.getBool(kKeyLockKey, true));
     if (!lights.begin()) Serial.println("Warning: LED initialisation failed");
     applyLedColour();
-    controller.setAutoLock(settings.getUChar(kAutoLockKey, ui::kDefaultAutoLock));
-    controller.setSleepEnabled(settings.getBool(kSleepKey, true));
+    controller.setTimeout(settings.getUChar(kTimeoutKey, ui::kDefaultTimeout));
+    controller.setReminder(settings.getUChar(kReminderKey, ui::kDefaultReminder));
+    controller.setBrightness(settings.getUChar(kBrightnessKey, ui::kDefaultBrightness));
+    board::setBrightness(controller.brightness());
+    const uint8_t saver = settings.getBool(kSleepKey, true) ? 1U : 0U;
+    controller.setSaver(settings.getUChar(kSaverKey, saver));
     signalInverted = settings.getBool(kPolarityKey, true);
     power::prepare();
     diagnostics.clockNow = clockNow();
     board::beginBattery();
+    const board::NfcPowerDown nfc = board::powerDownNfc();
+    Serial.printf("NFC: %s before power-down, %s after\n",
+                  nfc.respondedBefore ? "responding" : "silent",
+                  nfc.respondsAfter ? "STILL RESPONDING" : "silent");
     battery = board::readBattery();
 
     diagnostics.storageReady = store.begin();
@@ -307,6 +338,7 @@ void setup() {
     controller.noteActivity(millis());
     controller.takeDirty();
     renderer.draw(controller, battery, diagnostics, millis());
+    Serial.printf("CPU: %lu MHz\n", static_cast<unsigned long>(getCpuFrequencyMhz()));
     Serial.printf("Ready: %u unread, %u read, battery %d%%\n",
                   static_cast<unsigned>(messages.count(false)),
                   static_cast<unsigned>(messages.count(true)),
@@ -333,13 +365,25 @@ void loop() {
         settings.putUChar(kRingtoneKey, controller.ringtone());
         settings.putUChar(kLedKey, controller.ledColour());
         settings.putBool(kKeyLockKey, controller.keyLockEnabled());
-        settings.putUChar(kAutoLockKey, controller.autoLock());
-        settings.putBool(kSleepKey, controller.sleepEnabled());
+        settings.putUChar(kTimeoutKey, controller.timeout());
+        settings.putUChar(kReminderKey, controller.reminder());
+        settings.putUChar(kBrightnessKey, controller.brightness());
+        settings.putUChar(kSaverKey, static_cast<uint8_t>(controller.saver()));
     }
     beeper.update();
 
     const uint32_t now = millis();
     controller.tick(now);
+    if (controller.takeReminder()) {
+        beeper.play();
+        lights.start(now);
+    }
+    // Follow the brightness setting while it is being adjusted.
+    static uint8_t brightness = 0;
+    if (brightness != controller.brightness()) {
+        brightness = controller.brightness();
+        board::setBrightness(brightness);
+    }
     lights.update(now);
     diagnostics.clockNow = clockNow();
     const uint32_t minute = diagnostics.clockNow / 60U;

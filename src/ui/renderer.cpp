@@ -34,6 +34,8 @@ const char* actionName(Action action, bool read) {
             return "Mark unread";
         case Action::Delete:
             return "Delete";
+        case Action::Info:
+            return "Info";
         case Action::MarkAllRead:
             return "Mark all read";
         case Action::AskDeleteAll:
@@ -47,6 +49,9 @@ const char* actionName(Action action, bool read) {
     }
     return "";
 }
+
+const char* const kSaverLabels[kSaverCount] = {"Battery saver: Off", "Battery saver: Low",
+                                               "Battery saver: High"};
 
 std::string ricLabel(uint32_t ric) { return "RIC " + std::to_string(ric); }
 
@@ -192,13 +197,13 @@ void Renderer::drawHome(const Controller& controller) {
 }
 
 void Renderer::drawMessage(TFT_eSPI& target, const storage::Message& message, size_t page,
-                           int top, uint32_t clockNow) {
+                           int top) {
     target.setTextDatum(TL_DATUM);
     target.setTextColor(kAccent);
     target.drawString(ricLabel(message.ric).c_str(), kMargin, top + 4, 2);
     target.setTextDatum(TR_DATUM);
     target.setTextColor(kMuted);
-    target.drawString(timepage::format(message.receivedAt, clockNow).c_str(),
+    target.drawString(timepage::dateTime(message.receivedAt).c_str(),
                       display_.width() - kMargin, top + 4, 2);
 
     const std::vector<std::string> lines = bodyLines(message);
@@ -220,7 +225,7 @@ void Renderer::drawMessage(TFT_eSPI& target, const storage::Message& message, si
     }
 }
 
-void Renderer::drawList(const Controller& controller, uint32_t clockNow, uint32_t elapsedMs) {
+void Renderer::drawList(const Controller& controller, uint32_t elapsedMs) {
     const storage::Message* message = log_.find(controller.currentId());
     if (message == nullptr) {
         shownId_ = 0;
@@ -230,7 +235,7 @@ void Renderer::drawList(const Controller& controller, uint32_t clockNow, uint32_
     }
     const size_t page = controller.textPage();
     if (!panes_) {
-        drawMessage(canvas(), *message, page, kBarHeight, clockNow);
+        drawMessage(canvas(), *message, page, kBarHeight);
         return;
     }
 
@@ -249,13 +254,39 @@ void Renderer::drawList(const Controller& controller, uint32_t clockNow, uint32_
     shownPage_ = page;
 
     incoming_->fillSprite(kBackground);
-    drawMessage(*incoming_, *message, page, 0, clockNow);
+    drawMessage(*incoming_, *message, page, 0);
     const int width = display_.width();
     const int travelled = static_cast<int>(slide_ * width);
     if (slide_ < 1.0f) {
         outgoing_->pushToSprite(&frame_, -slideDirection_ * travelled, kBarHeight);
     }
     incoming_->pushToSprite(&frame_, slideDirection_ * (width - travelled), kBarHeight);
+}
+
+void Renderer::drawInfo(const storage::Message& message) {
+    char lines[7][64];
+    const std::string received = timepage::fullDateTime(message.receivedAt);
+    snprintf(lines[0], 64, "Received: %s",
+             received.empty() ? "time unknown" : received.c_str());
+    snprintf(lines[1], 64, "RIC: %lu", static_cast<unsigned long>(message.ric));
+    static const char* const kTypes[] = {"numeric", "tone", "activation", "text"};
+    snprintf(lines[2], 64, "Function: %u (%s)", message.function, kTypes[message.function & 3U]);
+    snprintf(lines[3], 64, "Length: %u characters",
+             static_cast<unsigned>(message.text.size()));
+    snprintf(lines[4], 64, "Status: %s%s", message.read ? "read" : "unread",
+             message.acknowledged ? "" : ", alert repeating");
+    if (message.correctedBits == storage::kUnknownQuality) {
+        snprintf(lines[5], 64, "Reception: not recorded");
+    } else if (message.correctedBits == 0U && message.lostCodewords == 0U) {
+        snprintf(lines[5], 64, "Reception: no errors");
+    } else {
+        snprintf(lines[5], 64, "Reception: %u bits fixed, %u words lost", message.correctedBits,
+                 message.lostCodewords);
+    }
+    snprintf(lines[6], 64, "Message number: %lu", static_cast<unsigned long>(message.id));
+    for (int i = 0; i < 7; ++i) {
+        text(lines[i], kMargin, kBarHeight + 8 + i * 18, 2, kForeground);
+    }
 }
 
 void Renderer::drawConfirm(const Controller& controller) {
@@ -278,13 +309,14 @@ void Renderer::drawConfirm(const Controller& controller) {
     }
 }
 
-void Renderer::drawVolume(uint8_t volume) {
-    const std::string label = volume == 0U ? std::string("Off") : std::to_string(volume);
-    text(label, display_.width() / 2, 54 + 6, 4, kForeground, MC_DATUM);
-    for (int i = 0; i < kMaxVolume; ++i) {
-        const int height = 14 + i * 5;
-        canvas().fillRoundRect(25 + i * 28, 136 - height, 20, height, 3,
-                               i < volume ? kAccent : kSelectedBackground);
+void Renderer::drawLevel(uint8_t level, uint8_t maximum, const std::string& label) {
+    text(label, display_.width() / 2, 60, 4, kForeground, MC_DATUM);
+    const int pitch = 280 / maximum;
+    for (int i = 0; i < maximum; ++i) {
+        const int height = 14 + i * 45 / (maximum - 1);
+        canvas().fillRoundRect((display_.width() - pitch * maximum) / 2 + i * pitch + 4,
+                               136 - height, pitch - 8, height, 3,
+                               i < level ? kAccent : kSelectedBackground);
     }
     text("Turn to adjust, press to save", display_.width() / 2, 156, 2, kMuted, MC_DATUM);
 }
@@ -368,8 +400,9 @@ void Renderer::drawDiagnostics(const Diagnostics& d, const board::BatteryStatus&
         snprintf(lines[8], 64, "Battery gauge not responding");
     }
     snprintf(lines[9], 64, "Wake: %s%s", d.wakeCause, d.usbHost ? "  USB: no sleep" : "");
-    snprintf(lines[10], 64, "Sleeps %lu  Asleep %u%%", static_cast<unsigned long>(d.sleeps),
-             d.asleepPercent);
+    snprintf(lines[10], 64, "Sleeps %lu  Asleep %u%%  Preamble %lu",
+             static_cast<unsigned long>(d.sleeps), d.asleepPercent,
+             static_cast<unsigned long>(d.preambleWakes));
     snprintf(lines[11], 64, "Radio wakes %lu  false %lu  pages %lu",
              static_cast<unsigned long>(d.radioWakes),
              static_cast<unsigned long>(d.falseWakes),
@@ -424,7 +457,7 @@ void Renderer::draw(const Controller& controller, const board::BatteryStatus& ba
                 }
             }
             drawBar(title, controller, battery, diagnostics.clockNow);
-            drawList(controller, diagnostics.clockNow, elapsed < 40U ? elapsed : 40U);
+            drawList(controller, elapsed < 40U ? elapsed : 40U);
             break;
         }
         case Screen::NewPage: {
@@ -433,7 +466,7 @@ void Renderer::draw(const Controller& controller, const board::BatteryStatus& ba
                 title += " +" + std::to_string(controller.newCount() - 1U);
             }
             drawBar(title, controller, battery, diagnostics.clockNow);
-            drawList(controller, diagnostics.clockNow, elapsed < 40U ? elapsed : 40U);
+            drawList(controller, elapsed < 40U ? elapsed : 40U);
             break;
         }
         case Screen::Menu: {
@@ -452,11 +485,23 @@ void Renderer::draw(const Controller& controller, const board::BatteryStatus& ba
         case Screen::Settings:
             drawBar("Settings", controller, battery, diagnostics.clockNow);
             drawMenu({"Volume", "Ring tone", "LED alert",
+                      kReminders[controller.reminder()].label, "Brightness",
+                      kTimeouts[controller.timeout()].label,
                       controller.keyLockEnabled() ? "Key lock: On" : "Key lock: Off",
-                      kAutoLocks[controller.autoLock()].label,
-                      controller.sleepEnabled() ? "Sleep: On" : "Sleep: Off", "Diagnostics"},
+                      kSaverLabels[static_cast<uint8_t>(controller.saver())], "Diagnostics"},
                      controller.settingsIndex());
             break;
+        case Screen::Brightness:
+            drawBar("Brightness", controller, battery, diagnostics.clockNow);
+            drawLevel(controller.brightness(), kMaxBrightness,
+                      std::to_string(controller.brightness()));
+            break;
+        case Screen::Info: {
+            drawBar("Info", controller, battery, diagnostics.clockNow);
+            const storage::Message* message = log_.find(controller.currentId());
+            if (message != nullptr) drawInfo(*message);
+            break;
+        }
         case Screen::Led: {
             drawBar("LED alert", controller, battery, diagnostics.clockNow);
             std::vector<const char*> names;
@@ -466,7 +511,9 @@ void Renderer::draw(const Controller& controller, const board::BatteryStatus& ba
         }
         case Screen::Volume:
             drawBar("Volume", controller, battery, diagnostics.clockNow);
-            drawVolume(controller.volume());
+            drawLevel(controller.volume(), kMaxVolume,
+                      controller.volume() == 0U ? std::string("Off")
+                                                : std::to_string(controller.volume()));
             break;
         case Screen::Ringtone: {
             drawBar("Ring tone", controller, battery, diagnostics.clockNow);

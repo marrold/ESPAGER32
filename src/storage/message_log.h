@@ -10,12 +10,18 @@
 
 namespace storage {
 
+constexpr uint16_t kUnknownQuality = 0xFFFFU;
+
 struct Message {
     uint32_t id = 0;  // Increases with reception order. Zero is never used.
     uint32_t ric = 0;
     uint8_t function = 0;
     bool read = false;
+    bool acknowledged = false;  // Stops the repeating alert.
     uint32_t receivedAt = 0;  // Wall-clock seconds, or zero if the clock was unset.
+    // Reception quality, or kUnknownQuality for messages stored without it.
+    uint16_t correctedBits = 0;
+    uint16_t lostCodewords = 0;
     std::string text;
 };
 
@@ -49,9 +55,12 @@ public:
     // are read, the oldest unread one) when full. Returns its id, or zero if it
     // repeats a recently received message.
     uint32_t add(uint32_t ric, uint8_t function, const std::string& text, uint32_t nowMs,
-                 uint32_t receivedAt = 0);
+                 uint32_t receivedAt = 0, uint16_t correctedBits = 0,
+                 uint16_t lostCodewords = 0);
 
-    void setRead(uint32_t id, bool read);
+    void setRead(uint32_t id, bool read);  // Marking read also acknowledges.
+    void acknowledge(uint32_t id);
+    bool anyUnacknowledged() const;
     void remove(uint32_t id);
     // The bulk operations ignore messages newer than upToId.
     void markAllRead(uint32_t upToId);

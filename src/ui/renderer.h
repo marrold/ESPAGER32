@@ -32,6 +32,7 @@ struct Diagnostics {
     uint8_t asleepPercent = 0;
     uint32_t radioWakes = 0;
     uint32_t falseWakes = 0;
+    uint32_t preambleWakes = 0;
     uint32_t pagesAsleep = 0;
     bool usbHost = false;
     const char* wakeCause = "unknown";
@@ -60,12 +61,12 @@ private:
     void drawBattery(const board::BatteryStatus& battery, uint16_t background);
     void drawHome(const Controller& controller);
     void drawIcon(const uint8_t* alpha, int x, int y, uint16_t color);
-    void drawList(const Controller& controller, uint32_t clockNow, uint32_t elapsedMs);
+    void drawList(const Controller& controller, uint32_t elapsedMs);
     // Draw one screen of a message, with its top at the given row.
-    void drawMessage(TFT_eSPI& target, const storage::Message& message, size_t page, int top,
-                     uint32_t clockNow);
+    void drawMessage(TFT_eSPI& target, const storage::Message& message, size_t page, int top);
+    void drawInfo(const storage::Message& message);
     void drawConfirm(const Controller& controller);
-    void drawVolume(uint8_t volume);
+    void drawLevel(uint8_t level, uint8_t maximum, const std::string& label);
     void drawUnlock(const Controller& controller);
     void drawMenu(const std::vector<const char*>& items, size_t selected);
     void drawDiagnostics(const Diagnostics& diagnostics, const board::BatteryStatus& battery,

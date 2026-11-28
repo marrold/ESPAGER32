@@ -32,10 +32,42 @@ bool Controller::takeSettingsSave() {
     return result;
 }
 
+void Controller::noteSeen() {
+    const bool viewing = screen_ == Screen::List || screen_ == Screen::NewPage;
+    if (!viewing || !displayOn_ || locked_ || currentId_ == 0U) return;
+    for (const uint32_t id : seen_) {
+        if (id == currentId_) return;
+    }
+    seen_.push_back(currentId_);
+}
+
+void Controller::acknowledgeSeen() {
+    for (const uint32_t id : seen_) log_.acknowledge(id);
+    seen_.clear();
+}
+
+bool Controller::reminderDue(uint32_t nowMs) const {
+    const uint32_t interval = kReminders[reminder_].ms;
+    return interval != 0U && log_.anyUnacknowledged() && nowMs - alertedMs_ >= interval;
+}
+
+uint32_t Controller::reminderRemaining(uint32_t nowMs) const {
+    const uint32_t interval = kReminders[reminder_].ms;
+    if (interval == 0U || !log_.anyUnacknowledged()) return UINT32_MAX;
+    const uint32_t elapsed = nowMs - alertedMs_;
+    return elapsed >= interval ? 0U : interval - elapsed;
+}
+
+bool Controller::takeReminder() {
+    const bool result = reminderPending_;
+    reminderPending_ = false;
+    return result;
+}
+
 void Controller::screenOff() {
     // Keep a sound or light setting changed before the screen timed out.
-    const bool editing =
-        screen_ == Screen::Volume || screen_ == Screen::Ringtone || screen_ == Screen::Led;
+    const bool editing = screen_ == Screen::Volume || screen_ == Screen::Ringtone ||
+                         screen_ == Screen::Led || screen_ == Screen::Brightness;
     if (editing) settingsSave_ = true;
     displayOn_ = false;
     locked_ = keyLockEnabled_;
@@ -99,6 +131,12 @@ void Controller::handle(const InputEvents& events, uint32_t nowMs) {
     }
     activityMs_ = nowMs;
     glance_ = false;
+    noteSeen();
+    dispatch(events);
+    noteSeen();
+}
+
+void Controller::dispatch(const InputEvents& events) {
     switch (screen_) {
         case Screen::Home:
             handleHome(events);
@@ -126,6 +164,12 @@ void Controller::handle(const InputEvents& events, uint32_t nowMs) {
             break;
         case Screen::Led:
             handleLed(events);
+            break;
+        case Screen::Brightness:
+            handleBrightness(events);
+            break;
+        case Screen::Info:
+            if (events.back || events.select) screen_ = menuReturn_;
             break;
         case Screen::Diagnostics:
             if (events.encoder > 0 &&
@@ -218,6 +262,7 @@ void Controller::browse(int direction) {
 
 void Controller::handleList(const InputEvents& events) {
     if (events.back) {
+        acknowledgeSeen();
         goHome();
         return;
     }
@@ -232,17 +277,20 @@ void Controller::handleList(const InputEvents& events) {
         }
     } else if (events.select) {
         openMenu({listRead_ ? Action::MarkUnread : Action::MarkRead, Action::Delete,
-                  Action::Cancel});
+                  Action::Info, Action::Cancel});
     }
 }
 
 void Controller::handleNewPage(const InputEvents& events) {
     if (events.back) {
+        acknowledgeSeen();
         goHome();
         return;
     }
     browse(events.encoder);
-    if (events.select) openMenu({Action::MarkRead, Action::Delete, Action::Cancel});
+    if (events.select) {
+        openMenu({Action::MarkRead, Action::Delete, Action::Info, Action::Cancel});
+    }
 }
 
 void Controller::openMenu(const std::vector<Action>& actions) {
@@ -259,6 +307,7 @@ void Controller::openMenu(const std::vector<Action>& actions) {
 void Controller::handleMenu(const InputEvents& events) {
     if (events.back) {
         screen_ = menuReturn_;
+        if (screen_ != Screen::Home) acknowledgeSeen();
         return;
     }
     if (events.encoder > 0 && menuIndex_ + 1U < menu_.size()) ++menuIndex_;
@@ -312,12 +361,20 @@ void Controller::handleSettings(const InputEvents& events) {
             keyLockEnabled_ = !keyLockEnabled_;
             settingsSave_ = true;
             break;
-        case SettingsItem::AutoLock:
-            autoLock_ = static_cast<uint8_t>((autoLock_ + 1U) % kAutoLockCount);
+        case SettingsItem::Reminder:
+            reminder_ = static_cast<uint8_t>((reminder_ + 1U) % kReminderCount);
             settingsSave_ = true;
             break;
-        case SettingsItem::Sleep:
-            sleepEnabled_ = !sleepEnabled_;
+        case SettingsItem::Brightness:
+            screen_ = Screen::Brightness;
+            valueOnEntry_ = brightness_;
+            break;
+        case SettingsItem::Timeout:
+            timeout_ = static_cast<uint8_t>((timeout_ + 1U) % kTimeoutCount);
+            settingsSave_ = true;
+            break;
+        case SettingsItem::BatterySaver:
+            saver_ = static_cast<Saver>((static_cast<uint8_t>(saver_) + 1U) % kSaverCount);
             settingsSave_ = true;
             break;
         case SettingsItem::Diagnostics:
@@ -363,6 +420,15 @@ void Controller::handleLed(const InputEvents& events) {
     }
 }
 
+void Controller::handleBrightness(const InputEvents& events) {
+    const int next = static_cast<int>(brightness_) + events.encoder;
+    if (next >= 1 && next <= kMaxBrightness) brightness_ = static_cast<uint8_t>(next);
+    if (events.back || events.select) {
+        screen_ = Screen::Settings;
+        if (brightness_ != valueOnEntry_) settingsSave_ = true;
+    }
+}
+
 void Controller::perform(Action action) {
     if (action == Action::AskDeleteAll) {
         askConfirm(Action::DeleteAll);
@@ -371,6 +437,9 @@ void Controller::perform(Action action) {
     const size_t index = menuReturn_ == Screen::List ? currentIndex() : 0U;
     screen_ = menuReturn_;
     switch (action) {
+        case Action::Info:
+            screen_ = Screen::Info;
+            return;
         case Action::MarkRead:
             log_.setRead(currentId_, true);
             break;
@@ -389,8 +458,10 @@ void Controller::perform(Action action) {
         case Action::PowerOff:
             powerOff_ = true;
             return;
-        case Action::AskDeleteAll:
         case Action::Cancel:
+            if (screen_ != Screen::Home) acknowledgeSeen();
+            return;
+        case Action::AskDeleteAll:
             return;
     }
     if (screen_ == Screen::NewPage) {
@@ -403,6 +474,7 @@ void Controller::perform(Action action) {
 void Controller::goHome() {
     screen_ = Screen::Home;
     newCount_ = 0;
+    seen_.clear();
 }
 
 void Controller::onNewMessage(uint32_t id, uint32_t nowMs) {
@@ -414,6 +486,7 @@ void Controller::onNewMessage(uint32_t id, uint32_t nowMs) {
     }
     // A page restarts the idle timer, and is shown unless unlocking is under way.
     activityMs_ = nowMs;
+    alertedMs_ = nowMs;
     if (!sliding_) prompt_ = false;
     if (screen_ == Screen::Home || screen_ == Screen::NewPage) {
         // Idle: show the page immediately.
@@ -429,11 +502,12 @@ void Controller::onNewMessage(uint32_t id, uint32_t nowMs) {
     }
 
     // Adding a message may have evicted the one on screen.
-    const Screen view =
-        screen_ == Screen::Menu || screen_ == Screen::Confirm ? menuReturn_ : screen_;
+    const bool overlay =
+        screen_ == Screen::Menu || screen_ == Screen::Confirm || screen_ == Screen::Info;
+    const Screen view = overlay ? menuReturn_ : screen_;
     if (view == Screen::List) {
         if (log_.find(currentId_) == nullptr) {
-            if (screen_ == Screen::Menu) screen_ = Screen::List;
+            if (screen_ == Screen::Menu || screen_ == Screen::Info) screen_ = Screen::List;
             settleList(log_.kCapacity);
         } else if (currentId_ == 0U) {
             settleList(0);
@@ -444,6 +518,10 @@ void Controller::onNewMessage(uint32_t id, uint32_t nowMs) {
 }
 
 void Controller::tick(uint32_t nowMs) {
+    if (reminderDue(nowMs)) {
+        alertedMs_ = nowMs;
+        reminderPending_ = true;
+    }
     if (sliding_ && nowMs - unlockStartedMs_ >= kUnlockMs) {
         sliding_ = false;
         dirty_ = true;
@@ -457,8 +535,8 @@ void Controller::tick(uint32_t nowMs) {
                 sliding_ = false;
                 dirty_ = true;
             }
-        } else if (kAutoLocks[autoLock_].ms != 0U &&
-                   nowMs - activityMs_ >= kAutoLocks[autoLock_].ms) {
+        } else if (kTimeouts[timeout_].ms != 0U &&
+                   nowMs - activityMs_ >= kTimeouts[timeout_].ms) {
             screenOff();
             goHome();  // So that the next page is shown straight away.
             dirty_ = true;

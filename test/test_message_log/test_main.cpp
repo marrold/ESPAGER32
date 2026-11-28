@@ -30,7 +30,10 @@ void test_record_round_trip() {
     in.ric = 2097151;
     in.function = 3;
     in.read = true;
+    in.acknowledged = true;
     in.receivedAt = 1795000000;
+    in.correctedBits = 3;
+    in.lostCodewords = 1;
     in.text = "line one\nline two";
     Message out;
     TEST_ASSERT_TRUE(storage::decodeRecord(storage::encodeRecord(in), out));
@@ -38,7 +41,10 @@ void test_record_round_trip() {
     TEST_ASSERT_EQUAL_UINT32(2097151, out.ric);
     TEST_ASSERT_EQUAL_UINT8(3, out.function);
     TEST_ASSERT_TRUE(out.read);
+    TEST_ASSERT_TRUE(out.acknowledged);
     TEST_ASSERT_EQUAL_UINT32(1795000000, out.receivedAt);
+    TEST_ASSERT_EQUAL_UINT16(3, out.correctedBits);
+    TEST_ASSERT_EQUAL_UINT16(1, out.lostCodewords);
     TEST_ASSERT_EQUAL_STRING(in.text.c_str(), out.text.c_str());
 }
 
@@ -58,6 +64,8 @@ void test_reads_version_one_records() {
     TEST_ASSERT_EQUAL_UINT32(5, out.id);
     TEST_ASSERT_EQUAL_UINT32(88, out.ric);
     TEST_ASSERT_EQUAL_UINT32(0, out.receivedAt);
+    TEST_ASSERT_TRUE(out.acknowledged);  // Old pages must not start alerting.
+    TEST_ASSERT_EQUAL_UINT16(storage::kUnknownQuality, out.correctedBits);
     TEST_ASSERT_EQUAL_STRING("old", out.text.c_str());
 }
 

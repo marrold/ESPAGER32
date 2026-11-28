@@ -95,6 +95,11 @@ hardware validation is the last item.
 - [ ] Replace the approximate Motorola tone using a recording or note list.
 - [x] Screen off and key lock, with a setting.
 - [x] Auto lock after configurable inactivity; two-press, both-ends unlock.
+- [x] Repeat the alert until acknowledged, with a configurable interval.
+- [x] Brightness and screen timeout settings.
+- [x] Battery saver levels Off, Low, and High (High not validated).
+- [x] Reception date on messages and an Info view.
+- [x] Run at 80 MHz, hold the NFC controller in reset, default brightness 5.
 - [x] Boot screen with a placeholder start-up sound.
 - [x] LED alert setting with colour choice.
 - [x] Softer, pitch-trimmed ring tones (balance to be judged by ear).
@@ -103,7 +108,6 @@ hardware validation is the last item.
 - [ ] Monitor-all and configured-RIC modes.
 - [ ] Add function filtering.
 - [ ] Radio settings and validation.
-- [ ] Repeat the alert until the page is read.
 - [ ] Validate on hardware, including persistence across power loss.
 
 ## Stage 4 checklist
@@ -118,7 +122,7 @@ hardware validation is the last item.
 - [ ] Prototype GPIO3 deep-sleep wake.
 - [ ] Preserve GPIO15 and RF-switch state through sleep.
 - [ ] Measure ESP32 wake-to-FIFO-drain latency.
-- [ ] Configure and evaluate CC1101 Wake-on-Radio.
+- [ ] Configure and evaluate CC1101 Wake-on-Radio. (Built as battery saver High; evaluation pending.)
 - [ ] Test false wakes in RF noise.
 - [ ] Complete a controlled 12-24 hour reception test.
 - [ ] Compare reception reliability for active, light-sleep, and WOR modes.
@@ -169,6 +173,10 @@ Add dated results here as implementation proceeds.
 | 2026-11-28 | Stage 2 | VM: PlatformIO 6.2.0 | Native tests after receive fixes | Pass | 15/15; adds glitch, pulse skew, sync error, and batch-end cases |
 | 2026-11-28 | Stage 2 | MMDVM source review | Transmitter baud rate | Finding | MMDVM sends POCSAG at 1200 baud; receiver changed from 512 to 1200 |
 | 2026-11-28 | Stage 2 | Physical board, `stage2-1200-merged.bin` | Live MMDVM pages, 1200 baud, 438.800 MHz | Pass | 8 syncs, 8 alphanumeric pages decoded to RIC 88; strong signal (-16 to -19 dBm); weak-signal range untested |
+| 2026-11-28 | Stage 4 | Physical board, `stage4a-*` | Light-sleep reception (now Low) | Pass | Reported working; page counts and current not recorded |
+| 2026-11-28 | Stage 4 | Physical board, `stage4c-*` | NFC power-down, 80 MHz, default brightness | Pass | NFC silent in reset; reported looking good |
+| 2026-11-28 | Stage 4 | Physical board | Fuel gauge current, screen on | Reference | About 160 mA before 80 MHz, NFC power-down, and lower brightness; sign and USB state not recorded |
+| 2026-11-28 | Stage 4 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 65/65; no Wi-Fi or Bluetooth start functions linked; `stage4b-*`; not yet tested on hardware |
 | 2026-11-28 | Stage 4 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 58/58; light sleep and auto lock; `stage4a-*`; not yet tested on hardware |
 | 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 55/55; 556,182 B flash; `stage3d-*`; not yet tested on hardware |
 | 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 47/47; 534,478 B flash; `stage3c-*`; not yet tested on hardware |

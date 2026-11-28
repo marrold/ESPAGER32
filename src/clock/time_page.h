@@ -17,8 +17,11 @@ Source source(uint32_t ric, uint8_t function);
 // time as yymmddhhmmss. Returns false if it is malformed.
 bool parse(const std::string& text, uint32_t& epoch);
 
-// "14:05" for today, otherwise "27 Nov 14:05". Empty if the time is unknown.
-std::string format(uint32_t epoch, uint32_t now);
+// "28 Nov 14:05". Empty if the time is unknown.
+std::string dateTime(uint32_t epoch);
+
+// "28 Nov 2026 14:05:12". Empty if the time is unknown.
+std::string fullDateTime(uint32_t epoch);
 
 // "14:05", or "--:--" if the time is unknown.
 std::string clockText(uint32_t now);

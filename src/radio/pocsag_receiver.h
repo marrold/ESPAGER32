@@ -29,7 +29,12 @@ public:
     // GDO0 on a sync word, and buffers the data. These replace the capture task.
     typedef void (*PageHandler)(const pocsag::Page& page);
     typedef void (*IdleHandler)();
-    void beginSleepListen(bool inverted);
+    // With dutyCycle the radio sleeps too, waking about every 300 ms to check for
+    // a preamble, which it signals on GDO2.
+    void beginSleepListen(bool inverted, bool dutyCycle);
+    // Call after a preamble signal: wait for the sync word that should follow.
+    bool awaitSync(IdleHandler onIdle);
+    void restartSleepListen();
     // Call when GDO0 is high: decode until the transmission ends. Returns false
     // if it was not a sync word after all.
     bool listen(PageHandler onPage, IdleHandler onIdle);
@@ -56,7 +61,6 @@ private:
     static void onGdoEdge(void* receiver);
     static void receiveTask(void* receiver);
     void captureEdge();
-    void restartSleepListen();
     uint8_t receivedBytes();
     bool startCapture();
     bool update(pocsag::Page& completed);
@@ -75,6 +79,7 @@ private:
     volatile bool paused_ = false;
     pocsag::StreamDecoder sleepStream_;
     bool sleepInverted_ = true;
+    bool dutyCycle_ = false;
     volatile uint32_t droppedPages_ = 0;
     SPIClass* spi_ = nullptr;
     SPISettings settings_{4000000U, MSBFIRST, SPI_MODE0};

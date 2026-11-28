@@ -54,15 +54,21 @@ bool parse(const std::string& text, uint32_t& epoch) {
     return true;
 }
 
-std::string format(uint32_t epoch, uint32_t now) {
-    if (epoch == 0U) return std::string();
+namespace {
+
+struct Calendar {
+    unsigned day;
+    const char* month;
+    int year;
+    unsigned hour;
+    unsigned minute;
+    unsigned second;
+};
+
+Calendar split(uint32_t epoch) {
+    static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     const uint32_t seconds = epoch % kSecondsPerDay;
-    char buffer[24];
-    if (now != 0U && now / kSecondsPerDay == epoch / kSecondsPerDay) {
-        snprintf(buffer, sizeof(buffer), "%02u:%02u", static_cast<unsigned>(seconds / 3600U),
-                 static_cast<unsigned>(seconds / 60U % 60U));
-        return buffer;
-    }
     uint32_t days = epoch / kSecondsPerDay;
     int year = 1970;
     while (days >= (leapYear(year) ? 366U : 365U)) days -= leapYear(year++) ? 366U : 365U;
@@ -70,14 +76,37 @@ std::string format(uint32_t epoch, uint32_t now) {
     while (days >= static_cast<uint32_t>(daysInMonth(year, month))) {
         days -= daysInMonth(year, month++);
     }
-    static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    snprintf(buffer, sizeof(buffer), "%u %s %02u:%02u", static_cast<unsigned>(days + 1U),
-             kMonths[month - 1], static_cast<unsigned>(seconds / 3600U),
-             static_cast<unsigned>(seconds / 60U % 60U));
+    return Calendar{static_cast<unsigned>(days + 1U), kMonths[month - 1], year,
+                    static_cast<unsigned>(seconds / 3600U),
+                    static_cast<unsigned>(seconds / 60U % 60U),
+                    static_cast<unsigned>(seconds % 60U)};
+}
+
+}  // namespace
+
+std::string dateTime(uint32_t epoch) {
+    if (epoch == 0U) return std::string();
+    const Calendar c = split(epoch);
+    char buffer[24];
+    snprintf(buffer, sizeof(buffer), "%u %s %02u:%02u", c.day, c.month, c.hour, c.minute);
     return buffer;
 }
 
-std::string clockText(uint32_t now) { return now == 0U ? "--:--" : format(now, now); }
+std::string fullDateTime(uint32_t epoch) {
+    if (epoch == 0U) return std::string();
+    const Calendar c = split(epoch);
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%u %s %d %02u:%02u:%02u", c.day, c.month, c.year, c.hour,
+             c.minute, c.second);
+    return buffer;
+}
+
+std::string clockText(uint32_t now) {
+    if (now == 0U) return "--:--";
+    const Calendar c = split(now);
+    char buffer[8];
+    snprintf(buffer, sizeof(buffer), "%02u:%02u", c.hour, c.minute);
+    return buffer;
+}
 
 }  // namespace timepage
