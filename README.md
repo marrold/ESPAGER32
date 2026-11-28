@@ -42,11 +42,11 @@ pio device monitor --baud 115200
 
 ## Flash a packaged image
 
-The current image is `artifacts/stage4d-merged.bin`. Flash it with the helper,
+The current image is `artifacts/stage4f-merged.bin`. Flash it with the helper,
 which skips the settings (NVS) partition so saved settings survive:
 
 ```sh
-tools/flash.py artifacts/stage4d-merged.bin /dev/ttyACM0
+tools/flash.py artifacts/stage4f-merged.bin /dev/ttyACM0
 ```
 
 Writing the merged image directly at offset 0 also works but erases saved
@@ -56,7 +56,7 @@ settings. Stored messages survive either way. The serial port may differ.
 
 | Control | Action |
 |---|---|
-| Turn the wheel | Slide between menu items, messages, and long-text screens; choose options |
+| Turn the wheel | Slide between menu items and messages; scroll long text vertically; choose options |
 | Press the wheel | Open the selection, or a message's options |
 | Hold the wheel | List options: mark all read, delete all |
 | Back button | Go back; wakes the pager from deep sleep |
@@ -80,7 +80,7 @@ The screen turns off through `Screen off`, or after `Timeout` (30 seconds by
 default). Reception continues. With key lock off, a wheel or Back press turns it
 on. With key lock on (the default), a first press turns the screen on, a second
 press starts unlocking, and the wheel must then move the dot to one end and the
-other within six seconds. A new page lights the screen and is shown; untouched,
+other within six seconds. The wheel is then ignored until it pauses briefly. A new page lights the screen and is shown; untouched,
 it turns off again after ten seconds when locked or woken by that page.
 
 ## Message details

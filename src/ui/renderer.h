@@ -62,8 +62,9 @@ private:
     void drawHome(const Controller& controller);
     void drawIcon(const uint8_t* alpha, int x, int y, uint16_t color);
     void drawList(const Controller& controller, uint32_t elapsedMs);
-    // Draw one screen of a message, with its top at the given row.
-    void drawMessage(TFT_eSPI& target, const storage::Message& message, size_t page, int top);
+    // Draw a message with its top at the given row and its body scrolled down by
+    // the given number of pixels.
+    void drawMessage(TFT_eSPI& target, const storage::Message& message, int scroll, int top);
     void drawInfo(const storage::Message& message);
     void drawConfirm(const Controller& controller);
     void drawLevel(uint8_t level, uint8_t maximum, const std::string& label);
@@ -87,7 +88,8 @@ private:
     bool buffered_ = false;
     bool panes_ = false;
     uint32_t shownId_ = 0;
-    size_t shownPage_ = 0;
+    size_t shownPage_ = 0;  // Scroll position, in lines.
+    float scroll_ = 0.0f;   // Animated body offset, in pixels.
     float slide_ = 1.0f;  // Progress from 0 to 1.
     int slideDirection_ = 1;
     float homePosition_ = 0.0f;

@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include <algorithm>
+
 #include "clock/time_page.h"
 #include "icons.h"
 #include "text_layout.h"
@@ -84,14 +86,15 @@ void Renderer::text(const std::string& value, int x, int y, uint8_t font, uint16
 std::vector<std::string> Renderer::bodyLines(const storage::Message& message) {
     std::string body = message.text.empty() ? std::string("(tone only)") : message.text;
     TFT_eSPI& target = canvas();
-    return wrapText(body, display_.width() - 2 * kMargin, [&target](const std::string& line) {
+    // Leave room for the scroll bar.
+    return wrapText(body, display_.width() - 2 * kMargin - 8, [&target](const std::string& line) {
         return static_cast<int>(target.textWidth(line.c_str(), kBodyFont));
     });
 }
 
 size_t Renderer::pageCount(const storage::Message& message) {
     const size_t lines = bodyLines(message).size();
-    return lines == 0U ? 1U : (lines + kBodyLines - 1U) / kBodyLines;
+    return lines <= kBodyLines ? 1U : lines - kBodyLines + 1U;
 }
 
 bool Renderer::animating(const Controller& controller) const {
@@ -101,7 +104,9 @@ bool Renderer::animating(const Controller& controller) const {
     }
     const bool viewing =
         controller.screen() == Screen::List || controller.screen() == Screen::NewPage;
-    return viewing && slide_ < 1.0f;
+    const float target = static_cast<float>(controller.textPage()) * kBodyLineHeight;
+    const bool scrolling = shownId_ != 0U && fabsf(scroll_ - target) > 0.5f;
+    return viewing && (slide_ < 1.0f || scrolling);
 }
 
 void Renderer::barText(const std::string& value, int x, uint16_t color, uint16_t background,
@@ -196,32 +201,47 @@ void Renderer::drawHome(const Controller& controller) {
     }
 }
 
-void Renderer::drawMessage(TFT_eSPI& target, const storage::Message& message, size_t page,
+void Renderer::drawMessage(TFT_eSPI& target, const storage::Message& message, int scroll,
                            int top) {
+    const std::vector<std::string> lines = bodyLines(message);
+    const int bodyTop = top + kBodyTop;
+    const int bodyHeight = static_cast<int>(kBodyLines) * kBodyLineHeight;
+
+    target.setTextDatum(TL_DATUM);
+    target.setTextColor(kForeground);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const int y = static_cast<int>(i) * kBodyLineHeight - scroll;
+        if (y <= -kBodyLineHeight || y >= bodyHeight) continue;
+        target.drawString(lines[i].c_str(), kMargin, bodyTop + y, kBodyFont);
+    }
+    // Clip partly scrolled lines to the body area.
+    target.fillRect(0, top, display_.width(), kBodyTop, kBackground);
+    target.fillRect(0, bodyTop + bodyHeight, display_.width(),
+                    display_.height() - kBarHeight - kBodyTop - bodyHeight, kBackground);
+
     target.setTextDatum(TL_DATUM);
     target.setTextColor(kAccent);
     target.drawString(ricLabel(message.ric).c_str(), kMargin, top + 4, 2);
     target.setTextDatum(TR_DATUM);
-    target.setTextColor(kMuted);
     target.drawString(timepage::dateTime(message.receivedAt).c_str(),
                       display_.width() - kMargin, top + 4, 2);
-
-    const std::vector<std::string> lines = bodyLines(message);
-    const size_t first = page * kBodyLines;
-    target.setTextDatum(TL_DATUM);
-    target.setTextColor(kForeground);
-    for (size_t i = 0; i < kBodyLines && first + i < lines.size(); ++i) {
-        target.drawString(lines[first + i].c_str(), kMargin,
-                          top + kBodyTop + static_cast<int>(i) * kBodyLineHeight, kBodyFont);
+    // Position among the messages in the same list, newest first.
+    const std::vector<uint32_t> ids = log_.ids(message.read);
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (ids[i] != message.id) continue;
+        const std::string position = std::to_string(i + 1U) + "/" + std::to_string(ids.size());
+        target.setTextDatum(TC_DATUM);
+        target.drawString(position.c_str(), display_.width() / 2, top + 4, 2);
     }
 
-    const size_t pages = pageCount(message);
-    if (pages > 1U) {
-        const std::string position =
-            std::to_string(page + 1U) + "/" + std::to_string(pages) + " >";
-        target.setTextDatum(TC_DATUM);
-        target.setTextColor(kMuted);
-        target.drawString(position.c_str(), display_.width() / 2, top + 4, 2);
+    if (lines.size() > kBodyLines) {
+        const int x = display_.width() - 5;
+        const int count = static_cast<int>(lines.size());
+        const int thumb = std::max(12, bodyHeight * static_cast<int>(kBodyLines) / count);
+        const int range = (count - static_cast<int>(kBodyLines)) * kBodyLineHeight;
+        target.fillRect(x, bodyTop, 3, bodyHeight, kSelectedBackground);
+        target.fillRect(x, bodyTop + (bodyHeight - thumb) * std::min(scroll, range) / range, 3,
+                        thumb, kAccent);
     }
 }
 
@@ -233,28 +253,37 @@ void Renderer::drawList(const Controller& controller, uint32_t elapsedMs) {
         text("No messages", display_.width() / 2, 96, 4, kMuted, MC_DATUM);
         return;
     }
-    const size_t page = controller.textPage();
+    const size_t line = controller.textPage();
+    const float target = static_cast<float>(line) * kBodyLineHeight;
+    const float ease = 1.0f - expf(-static_cast<float>(elapsedMs) / 45.0f);
+    if (shownId_ != message->id) {
+        // A different message slides in sideways, already at its scroll position.
+        if (shownId_ != 0U && panes_) {
+            slideDirection_ = message->id < shownId_ ? 1 : -1;
+            // The outgoing pane keeps the picture of the previous message.
+            std::swap(incoming_, outgoing_);
+            slide_ = 0.0f;
+        }
+        scroll_ = target;
+    } else {
+        // Within a message the text scrolls vertically.
+        scroll_ += (target - scroll_) * ease;
+        if (fabsf(target - scroll_) < 1.0f) scroll_ = target;
+        if (slide_ < 1.0f) {
+            slide_ += (1.0f - slide_) * ease;
+            if (slide_ > 0.98f) slide_ = 1.0f;
+        }
+    }
+    shownId_ = message->id;
+    shownPage_ = line;
+    const int offset = static_cast<int>(scroll_ + 0.5f);
     if (!panes_) {
-        drawMessage(canvas(), *message, page, kBarHeight);
+        drawMessage(canvas(), *message, offset, kBarHeight);
         return;
     }
 
-    if (shownId_ != 0U && (shownId_ != message->id || shownPage_ != page)) {
-        // Older messages and later text screens arrive from the right.
-        const bool forward =
-            message->id == shownId_ ? page > shownPage_ : message->id < shownId_;
-        slideDirection_ = forward ? 1 : -1;
-        std::swap(incoming_, outgoing_);
-        slide_ = 0.0f;
-    } else if (slide_ < 1.0f) {
-        slide_ += (1.0f - slide_) * (1.0f - expf(-static_cast<float>(elapsedMs) / 45.0f));
-        if (slide_ > 0.98f) slide_ = 1.0f;
-    }
-    shownId_ = message->id;
-    shownPage_ = page;
-
     incoming_->fillSprite(kBackground);
-    drawMessage(*incoming_, *message, page, 0);
+    drawMessage(*incoming_, *message, offset, 0);
     const int width = display_.width();
     const int travelled = static_cast<int>(slide_ * width);
     if (slide_ < 1.0f) {
@@ -449,13 +478,7 @@ void Renderer::draw(const Controller& controller, const board::BatteryStatus& ba
             drawHome(controller);
             break;
         case Screen::List: {
-            std::string title = section;
-            const std::vector<uint32_t> ids = log_.ids(controller.viewingRead());
-            for (size_t i = 0; i < ids.size(); ++i) {
-                if (ids[i] == controller.currentId()) {
-                    title += " " + std::to_string(i + 1U) + "/" + std::to_string(ids.size());
-                }
-            }
+            const std::string title = section;
             drawBar(title, controller, battery, diagnostics.clockNow);
             drawList(controller, elapsed < 40U ? elapsed : 40U);
             break;

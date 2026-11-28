@@ -79,7 +79,9 @@ public:
     static constexpr uint32_t kUnlockMs = 6000U;
     // How long the screen stays on, untouched, while locked or after a page woke it.
     static constexpr uint32_t kIdleOffMs = 10000U;
-    // Returns how many screens a message body needs.
+    // After unlocking, the wheel is ignored until it has been still this long.
+    static constexpr uint32_t kSettleMs = 400U;
+    // Returns how many scroll positions a message body has.
     typedef std::function<size_t(const storage::Message&)> PageCounter;
 
     Controller(storage::MessageLog& log, PageCounter pageCount)
@@ -217,6 +219,8 @@ private:
     bool displayOn_ = true;
     bool locked_ = false;
     bool prompt_ = false;
+    bool settling_ = false;  // Ignoring the tail of the unlocking turn.
+    uint32_t turnedMs_ = 0;
     bool glance_ = false;  // Woken by a page; turns off again if left alone.
     bool sliding_ = false;
     uint8_t unlockDot_ = kUnlockDots / 2U;

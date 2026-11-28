@@ -497,6 +497,32 @@ void test_info_returns_to_the_same_page_without_changing_it() {
     TEST_ASSERT_EQUAL_UINT32(1, f.log.count(false));
 }
 
+void test_wheel_is_ignored_until_it_pauses_after_unlock() {
+    Fixture f;
+    turnScreenOff(f);
+    f.click();
+    unlockFromPrompt(f, 1);
+    TEST_ASSERT_FALSE(f.controller.locked());
+    // Still turning: each detent restarts the pause.
+    for (int i = 0; i < 4; ++i) {
+        f.now += Controller::kSettleMs - 1;
+        f.turn(-1);
+    }
+    TEST_ASSERT_EQUAL_UINT8(3, f.controller.homeIndex());
+    f.now += Controller::kSettleMs;
+    f.turn(-1);
+    TEST_ASSERT_EQUAL_UINT8(2, f.controller.homeIndex());
+}
+
+void test_button_works_immediately_after_unlock() {
+    Fixture f;
+    turnScreenOff(f);
+    f.click();
+    unlockFromPrompt(f, 1);
+    f.click();  // Screen off again.
+    TEST_ASSERT_FALSE(f.controller.displayOn());
+}
+
 void test_wrap_breaks_words_and_newlines() {
     const auto measure = [](const std::string& text) { return static_cast<int>(text.size()); };
     const std::vector<std::string> lines = ui::wrapText("one two three\nabcdefghij", 7, measure);
@@ -543,6 +569,8 @@ int main(int, char**) {
     RUN_TEST(test_reminder_can_be_disabled);
     RUN_TEST(test_battery_saver_cycles_through_levels);
     RUN_TEST(test_info_returns_to_the_same_page_without_changing_it);
+    RUN_TEST(test_wheel_is_ignored_until_it_pauses_after_unlock);
+    RUN_TEST(test_button_works_immediately_after_unlock);
     RUN_TEST(test_wrap_breaks_words_and_newlines);
     return UNITY_END();
 }

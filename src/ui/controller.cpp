@@ -74,6 +74,7 @@ void Controller::screenOff() {
     prompt_ = false;
     glance_ = false;
     sliding_ = false;
+    settling_ = false;
 }
 
 void Controller::wake(uint32_t nowMs) {
@@ -127,7 +128,20 @@ void Controller::handle(const InputEvents& events, uint32_t nowMs) {
     dirty_ = true;
     if (locked_) {
         handleLocked(events, nowMs);
+        if (!locked_) {
+            settling_ = true;
+            turnedMs_ = nowMs;
+        }
         return;
+    }
+    if (settling_) {
+        // Further detents of the same movement must not scroll what is revealed.
+        if (!button && nowMs - turnedMs_ < kSettleMs) {
+            turnedMs_ = nowMs;
+            activityMs_ = nowMs;
+            return;
+        }
+        settling_ = false;
     }
     activityMs_ = nowMs;
     glance_ = false;

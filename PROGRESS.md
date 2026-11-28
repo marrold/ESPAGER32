@@ -99,6 +99,8 @@ hardware validation is the last item.
 - [x] Brightness and screen timeout settings.
 - [x] Battery saver levels Off, Low, and High (High not validated).
 - [x] Reception date on messages and an Info view.
+- [x] Vertical scrolling with a scroll bar for long messages.
+- [x] Ignore the wheel after unlocking until it pauses.
 - [x] Run at 80 MHz, hold the NFC controller in reset, default brightness 5.
 - [x] Boot screen with a placeholder start-up sound.
 - [x] LED alert setting with colour choice.
