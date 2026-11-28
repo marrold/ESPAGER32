@@ -1,0 +1,21 @@
+# Build output
+.pio/
+artifacts/*
+!artifacts/.gitkeep
+
+# Third-party reference checkout (see README.md)
+firmware/
+
+# Editor and tool state
+.vscode/
+.claude/settings.local.json
+__pycache__/
+*.pyc
+*.swp
+*~
+.DS_Store
+
+# Serial captures, crash dumps, and local secrets
+*.log
+coredump.bin
+.env
