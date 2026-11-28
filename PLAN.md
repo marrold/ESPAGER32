@@ -264,6 +264,42 @@ is available. Reception order must still be retained without wall-clock time.
 - Delete, archive, read, and unread operations remain correct after restart.
 - Full-storage behavior is deterministic and explained in the UI.
 
+### Later: AFSK data app
+
+Idea, not part of the current work: an app that sends and receives data as audio
+frequency-shift keying, half duplex, over the speaker and microphone.
+
+To confirm before implementing: microphone pins and sharing with the speaker
+(Bruce lists the PDM microphone clock on GPIO39 and data on GPIO42), tone pair and
+baud rate, framing and error checking, and what data it carries.
+
+### Button lock
+
+Implemented, enabled by default with a setting to disable it. `Screen off`, or a
+configurable period of inactivity, turns the display off and locks. A button press
+turns the screen on; another starts unlocking, where a dot starting in the middle
+of seven must be turned to one end and then the other within six seconds. A new
+page still lights the screen and is shown; interacting with it needs unlocking.
+Not yet decided: a setting to stop pages being displayed while locked.
+
+### Time from the network
+
+Implemented using AlphaPoc time pages on RICs 216 (UTC) and 224 (local), function
+bits 3. Payload: the literal letters `YYMMDDHHMMSS` (DAPNET sends
+`YYYYMMDDHHMMSS`) followed by `yymmddhhmmss`. Time pages are not shown in the
+inbox. The meaning of each RIC follows DAPNET Core's `TransmissionManager`.
+
+### Later: infrared cloning and configuration
+
+Idea, not part of the current work: use infrared to clone one pager onto another,
+or to update a pager's settings. Transfer the RIC configuration and settings only,
+not stored messages.
+
+To confirm before implementing: IR transmit and receive hardware on this board
+(Bruce lists transmit on GPIO2 and receive on GPIO1), the transfer format and its
+integrity check, whether the receiving pager must be put into an accept mode, and
+whether the sender is another pager, a separate programmer, or both.
+
 ## Stage 4: aggressive power saving
 
 Power work should be measurement-led. Record current consumption and reception
@@ -321,6 +357,15 @@ pager mode.
   false page counts.
 - Retain saved pages and settings across radio-triggered deep-sleep resets.
 - Document the chosen default mode and its measured battery-life estimate.
+
+### Current sleep implementation (light sleep)
+
+With the screen off and no USB host, the ESP32 light sleeps while the CC1101
+receives continuously in FIFO mode. The radio matches the first half of the sync
+word (15 of 16 bits), raises GDO0 to wake the processor, and buffers the data.
+Deep sleep was not used: restarting takes long enough to risk overflowing the
+64-byte FIFO (about 0.4 s of data at 1200 baud), and this has not been measured.
+Wake-on-Radio is not used yet. Current draw and missed-page rate are unmeasured.
 
 ## Testing strategy
 

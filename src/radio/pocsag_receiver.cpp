@@ -1,6 +1,8 @@
 #include "pocsag_receiver.h"
 
 #include <driver/gpio.h>
+#include <esp_timer.h>
+#include <hal/gpio_ll.h>
 
 #include "board/pins.h"
 
@@ -15,6 +17,8 @@ constexpr uint8_t kReadBurst = 0xC0U;
 constexpr uint8_t kIocfg2 = 0x00U;
 constexpr uint8_t kIocfg0 = 0x02U;
 constexpr uint8_t kFifothr = 0x03U;
+constexpr uint8_t kSync1 = 0x04U;
+constexpr uint8_t kSync0 = 0x05U;
 constexpr uint8_t kPktlen = 0x06U;
 constexpr uint8_t kPktctrl1 = 0x07U;
 constexpr uint8_t kPktctrl0 = 0x08U;
@@ -50,6 +54,10 @@ constexpr uint8_t kPartnum = 0x30U;
 constexpr uint8_t kVersion = 0x31U;
 constexpr uint8_t kRssi = 0x34U;
 constexpr uint8_t kMarcstate = 0x35U;
+constexpr uint8_t kRxbytes = 0x3BU;
+constexpr uint8_t kRxFifo = 0x3FU;
+constexpr uint8_t kStateReceive = 0x0DU;
+constexpr uint32_t kSyncHalf = 0x7CD2U;  // First half of the POCSAG sync word.
 
 constexpr uint8_t kSres = 0x30U;
 constexpr uint8_t kScal = 0x33U;
@@ -79,8 +87,6 @@ constexpr RegisterValue kPocsag512Profile[] = {
 };
 
 }  // namespace
-
-PocsagReceiver* PocsagReceiver::instance_ = nullptr;
 
 bool PocsagReceiver::waitReady(uint32_t timeoutUs) const {
     const uint32_t started = micros();
@@ -170,14 +176,172 @@ bool PocsagReceiver::begin(SPIClass& spi) {
     edgeHead_ = 0;
     edgeTail_ = 0;
     edgeOverflows_ = 0;
-    instance_ = this;
-    attachInterrupt(digitalPinToInterrupt(board::kCc1101Gdo0), onGdoEdge, CHANGE);
+    pages_ = xQueueCreate(kPageQueueLength, sizeof(pocsag::Page*));
+    if (pages_ == nullptr) return false;
     ready_ = true;
+    // The Arduino loop (UI and storage) runs on core 1.
+    if (xTaskCreatePinnedToCore(receiveTask, "pocsag", 8192, this, 5, nullptr, 0) != pdPASS) {
+        ready_ = false;
+    }
+    return ready_;
+}
+
+bool PocsagReceiver::startCapture() {
+    // Called on the receive task so the interrupt is serviced by its core. The
+    // IRAM flag keeps edges being captured while flash is written.
+    const esp_err_t service = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (service != ESP_OK && service != ESP_ERR_INVALID_STATE) return false;
+    return gpio_set_intr_type(board::kCc1101Gdo0, GPIO_INTR_ANYEDGE) == ESP_OK &&
+           gpio_isr_handler_add(board::kCc1101Gdo0, onGdoEdge, this) == ESP_OK &&
+           gpio_intr_enable(board::kCc1101Gdo0) == ESP_OK;
+}
+
+void PocsagReceiver::receiveTask(void* context) {
+    PocsagReceiver& receiver = *static_cast<PocsagReceiver*>(context);
+    if (!receiver.startCapture()) {
+        Serial.println("Error: radio edge capture failed to start");
+        receiver.ready_ = false;
+        vTaskDelete(nullptr);
+    }
+    pocsag::Page page;
+    uint32_t seen = 0;
+    for (;;) {
+        // Hand over, or take back, the radio and decoder around sleep.
+        if (receiver.pauseRequested_) {
+            if (!receiver.paused_) {
+                gpio_intr_disable(board::kCc1101Gdo0);
+                receiver.paused_ = true;
+            }
+            vTaskDelay(1);
+            continue;
+        }
+        if (receiver.paused_) {
+            receiver.edgeTail_ = receiver.edgeHead_;
+            receiver.edgeDecoder_.reset();
+            receiver.stream_.reset();
+            gpio_set_intr_type(board::kCc1101Gdo0, GPIO_INTR_ANYEDGE);
+            gpio_intr_enable(board::kCc1101Gdo0);
+            receiver.paused_ = false;
+        }
+        while (receiver.update(page)) {
+            pocsag::Page* queued = new pocsag::Page(page);
+            if (xQueueSend(receiver.pages_, &queued, 0) != pdPASS) {
+                delete queued;
+                receiver.droppedPages_ = receiver.droppedPages_ + 1U;
+            }
+        }
+        // The decoder's count restarts after sleep; keep a running total.
+        const uint32_t count = receiver.stream_.syncCount();
+        if (count != seen) {
+            receiver.syncs_ = receiver.syncs_ + (count > seen ? count - seen : count);
+            seen = count;
+            if (count != 0U) receiver.polarity_ = receiver.stream_.inverted() ? 1 : 0;
+        }
+        vTaskDelay(1);
+    }
+}
+
+void PocsagReceiver::beginSleepListen(bool inverted) {
+    if (!ready_) return;
+    pauseRequested_ = true;
+    while (!paused_) delay(1);
+    sleepInverted_ = inverted;
+
+    const uint16_t sync = static_cast<uint16_t>(inverted ? ~kSyncHalf : kSyncHalf);
+    strobe(kSidle);
+    writeRegister(kIocfg0, 0x06);    // GDO0 high from sync word to end of packet.
+    writeRegister(kPktctrl1, 0x00);  // No status bytes or address check.
+    writeRegister(kPktctrl0, 0x02);  // FIFO mode, unlimited length.
+    writeRegister(kSync1, static_cast<uint8_t>(sync >> 8U));
+    writeRegister(kSync0, static_cast<uint8_t>(sync & 0xFFU));
+    writeRegister(kMdmcfg2, 0x01);  // 2-FSK, 15 of 16 sync bits must match.
+    restartSleepListen();
+}
+
+void PocsagReceiver::restartSleepListen() {
+    strobe(kSidle);
+    strobe(kSfrx);
+    strobe(kSrx);
+}
+
+uint8_t PocsagReceiver::receivedBytes() {
+    // Errata: this register can change while read, so require two equal values.
+    uint8_t value = readRegister(kRxbytes, true);
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        const uint8_t again = readRegister(kRxbytes, true);
+        if (again == value) break;
+        value = again;
+    }
+    return value;
+}
+
+bool PocsagReceiver::listen(PageHandler onPage, IdleHandler onIdle) {
+    constexpr uint32_t kStalledMs = 300U;
+    sleepStream_.beginAfterHalfSync(sleepInverted_);
+    pocsag::Page page;
+    uint32_t lastDataMs = millis();
+
+    while (!sleepStream_.idle() && millis() - lastDataMs < kStalledMs) {
+        const uint8_t status = receivedBytes();
+        if ((status & 0x80U) != 0U) {  // Overflow.
+            edgeOverflows_ = edgeOverflows_ + 1U;
+            break;
+        }
+        // Errata: do not empty the FIFO while the radio is still filling it.
+        uint8_t count = status > 1U ? static_cast<uint8_t>(status - 1U) : 0U;
+        if (count > 64U) count = 64U;
+        if (count != 0U) {
+            uint8_t data[64];
+            spi_->beginTransaction(settings_);
+            digitalWrite(board::kCc1101Cs, LOW);
+            const bool ok = waitReady();
+            if (ok) {
+                spi_->transfer(kRxFifo | kReadBurst);
+                for (uint8_t i = 0; i < count; ++i) data[i] = spi_->transfer(0U);
+            }
+            digitalWrite(board::kCc1101Cs, HIGH);
+            spi_->endTransaction();
+            if (!ok) break;
+            lastDataMs = millis();
+            for (uint8_t i = 0; i < count && !sleepStream_.idle(); ++i) {
+                for (int bit = 7; bit >= 0 && !sleepStream_.idle(); --bit) {
+                    if (sleepStream_.feedBit((data[i] & (1U << bit)) != 0U, page)) onPage(page);
+                }
+            }
+        }
+        onIdle();
+        delay(5);
+    }
+
+    const bool genuine = sleepStream_.syncCount() != 0U;
+    syncs_ = syncs_ + sleepStream_.syncCount();
+    restartSleepListen();
+    return genuine;
+}
+
+void PocsagReceiver::checkSleepListen() {
+    if (digitalRead(board::kCc1101Gdo0) == LOW && marcState() != kStateReceive) {
+        restartSleepListen();
+    }
+}
+
+void PocsagReceiver::endSleepListen() {
+    if (!ready_) return;
+    configure();  // Restore the asynchronous profile.
+    pauseRequested_ = false;
+    while (paused_) delay(1);
+}
+
+bool PocsagReceiver::take(pocsag::Page& completed) {
+    pocsag::Page* queued = nullptr;
+    if (pages_ == nullptr || xQueueReceive(pages_, &queued, 0) != pdPASS) return false;
+    completed = *queued;
+    delete queued;
     return true;
 }
 
-void IRAM_ATTR PocsagReceiver::onGdoEdge() {
-    if (instance_ != nullptr) instance_->captureEdge();
+void IRAM_ATTR PocsagReceiver::onGdoEdge(void* receiver) {
+    static_cast<PocsagReceiver*>(receiver)->captureEdge();
 }
 
 void IRAM_ATTR PocsagReceiver::captureEdge() {
@@ -187,8 +351,9 @@ void IRAM_ATTR PocsagReceiver::captureEdge() {
         edgeOverflows_ = edgeOverflows_ + 1U;
         return;
     }
-    edges_[head].timestampUs = micros();
-    edges_[head].level = gpio_get_level(board::kCc1101Gdo0) != 0;
+    // Only IRAM-safe calls here: flash may be busy.
+    edges_[head].timestampUs = static_cast<uint32_t>(esp_timer_get_time());
+    edges_[head].level = gpio_ll_get_level(&GPIO, board::kCc1101Gdo0) != 0;
     edgeHead_ = next;
 }
 
@@ -210,7 +375,7 @@ bool PocsagReceiver::update(pocsag::Page& completed) {
         const uint16_t tail = edgeTail_;
         const Edge edge{edges_[tail].timestampUs, edges_[tail].level};
         edgeTail_ = static_cast<uint16_t>((tail + 1U) & (kEdgeBufferSize - 1U));
-        ++edgeCount_;
+        edgeCount_ = edgeCount_ + 1U;
         lastEdgeUs_ = edge.timestampUs;
         // Return each page at once so a later one cannot overwrite it.
         if (edgeDecoder_.feedEdge(edge.timestampUs, edge.level, stream_, completed)) return true;

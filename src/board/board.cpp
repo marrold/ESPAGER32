@@ -94,6 +94,7 @@ const char* wakeCauseName(esp_sleep_wakeup_cause_t cause) {
     rtc_gpio_pullup_en(kBackButton);
     rtc_gpio_pulldown_dis(kBackButton);
 
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     esp_sleep_enable_ext0_wakeup(kBackButton, LOW);
     Serial.flush();
     esp_deep_sleep_start();

@@ -2,6 +2,9 @@
 
 #include <Arduino.h>
 #include <SPI.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 
 #include "pocsag/page_assembler.h"
 #include "pocsag/stream_decoder.h"
@@ -13,16 +16,32 @@ public:
     static constexpr uint32_t kFrequencyHz = 438800000U;
     static constexpr uint32_t kBaud = 1200U;  // The rate MMDVM transmits.
 
+    // Configure the radio, then capture and decode on a task pinned to core 0.
     bool begin(SPIClass& spi);
-    bool update(pocsag::Page& completed);
+    // Fetch the next decoded page, if any.
+    bool take(pocsag::Page& completed);
 
     bool ready() const { return ready_; }
     uint8_t partNumber() const { return partNumber_; }
     uint8_t version() const { return version_; }
     uint32_t edgeOverflowCount() const { return edgeOverflows_; }
-    uint32_t syncCount() const { return stream_.syncCount(); }
-    uint32_t batchCount() const { return stream_.batchCount(); }
+    // While the processor sleeps, the radio recovers the bits itself, raises
+    // GDO0 on a sync word, and buffers the data. These replace the capture task.
+    typedef void (*PageHandler)(const pocsag::Page& page);
+    typedef void (*IdleHandler)();
+    void beginSleepListen(bool inverted);
+    // Call when GDO0 is high: decode until the transmission ends. Returns false
+    // if it was not a sync word after all.
+    bool listen(PageHandler onPage, IdleHandler onIdle);
+    void checkSleepListen();
+    void endSleepListen();
+    // Signal polarity of the last sync word seen: 1 inverted, 0 normal, -1 none.
+    int8_t polarity() const { return polarity_; }
+
+    uint32_t syncCount() const { return syncs_; }
     uint32_t edgeCount() const { return edgeCount_; }
+    uint32_t droppedPageCount() const { return droppedPages_; }
+    // These two use SPI, so call them only from the task that draws the display.
     int16_t rssiDbm();
     uint8_t marcState();
 
@@ -33,8 +52,14 @@ private:
     };
 
     static constexpr uint16_t kEdgeBufferSize = 1024U;
-    static void IRAM_ATTR onGdoEdge();
+    static constexpr uint8_t kPageQueueLength = 8U;
+    static void onGdoEdge(void* receiver);
+    static void receiveTask(void* receiver);
     void captureEdge();
+    void restartSleepListen();
+    uint8_t receivedBytes();
+    bool startCapture();
+    bool update(pocsag::Page& completed);
 
     bool resetChip();
     bool waitReady(uint32_t timeoutUs = 10000U) const;
@@ -43,14 +68,21 @@ private:
     uint8_t readRegister(uint8_t address, bool status = false);
     void configure();
 
-    static PocsagReceiver* instance_;
+    QueueHandle_t pages_ = nullptr;
+    volatile uint32_t syncs_ = 0;
+    volatile int8_t polarity_ = -1;
+    volatile bool pauseRequested_ = false;
+    volatile bool paused_ = false;
+    pocsag::StreamDecoder sleepStream_;
+    bool sleepInverted_ = true;
+    volatile uint32_t droppedPages_ = 0;
     SPIClass* spi_ = nullptr;
     SPISettings settings_{4000000U, MSBFIRST, SPI_MODE0};
     volatile Edge edges_[kEdgeBufferSize]{};
     volatile uint16_t edgeHead_ = 0;
     volatile uint16_t edgeTail_ = 0;
     volatile uint32_t edgeOverflows_ = 0;
-    uint32_t edgeCount_ = 0;
+    volatile uint32_t edgeCount_ = 0;
     uint32_t lastEdgeUs_ = 0;
     pocsag::StreamDecoder stream_;
     pocsag::EdgeBitDecoder edgeDecoder_{kBaud};

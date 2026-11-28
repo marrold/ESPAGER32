@@ -23,6 +23,10 @@ static constexpr gpio_num_t kEncoderB = GPIO_NUM_5;
 static constexpr gpio_num_t kEncoderButton = GPIO_NUM_0;
 static constexpr gpio_num_t kBackButton = GPIO_NUM_6;
 
+// I2C bus with the battery fuel gauge.
+static constexpr gpio_num_t kI2cSda = GPIO_NUM_8;
+static constexpr gpio_num_t kI2cScl = GPIO_NUM_18;
+
 // I2S speaker amplifier. GPIO40 must not also be configured as the TFT reset.
 static constexpr gpio_num_t kSpeakerBitClock = GPIO_NUM_46;
 static constexpr gpio_num_t kSpeakerWordSelect = GPIO_NUM_40;

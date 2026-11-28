@@ -37,6 +37,14 @@ void StreamDecoder::reset() {
     inverted_ = false;
 }
 
+void StreamDecoder::beginAfterHalfSync(bool inverted) {
+    reset();
+    inverted_ = inverted;
+    expectContinuationSync_ = true;
+    continuationBits_ = 16U;
+    syncWindow_ = (inverted ? ~kSyncCodeword : kSyncCodeword) >> 16U;
+}
+
 void StreamDecoder::startBatch(bool inverted) {
     inverted_ = inverted;
     receivingBatch_ = true;

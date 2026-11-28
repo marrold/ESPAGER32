@@ -4,8 +4,8 @@ Last updated: 2026-11-28
 
 ## Current status
 
-**Phase:** Stage 2 receives and displays live 1200-baud pages from MMDVM and
-beeps for each one. Weak-signal range testing and a RAM page buffer are pending.
+**Phase:** Stage 3 pager UI and message storage built; hardware validation
+pending. Weak-signal range testing is deferred.
 
 The independent PlatformIO project now contains board initialization, a basic
 encoder-driven UI, placeholder screens, manual deep sleep, and a unit-tested
@@ -64,25 +64,47 @@ Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation.
 - [x] Decode RIC and function bits.
 - [x] Decode numeric payloads.
 - [x] Decode alphanumeric payloads.
-- [ ] Add a RAM page ring buffer.
+- [x] Add a RAM page ring buffer. (Superseded by the stored message log.)
 - [x] Display the newest received page.
 - [x] Validate with controlled RF test transmissions.
 
 ## Stage 3 checklist
 
-- [ ] Finalize the page record and timestamp strategy.
-- [ ] Add inbox and page-detail screens.
-- [ ] Track read/unread state.
-- [ ] Add delete and delete-all confirmation.
-- [ ] Add archive/save behavior.
-- [ ] Store settings in NVS.
-- [ ] Implement a journaled page store in LittleFS.
-- [ ] Add monitor-all and configured-RIC modes.
+Boxes are ticked once built and covered by native tests or a firmware build;
+hardware validation is the last item.
+
+- [x] Page record: reception order only, no clock yet.
+- [x] Home carousel with Material Symbols icons.
+- [x] Message screens, new-page screen, and banner.
+- [x] Mark read and unread.
+- [x] Delete and delete-all confirmation.
+- [x] Archive: dropped; the Read list serves this purpose.
+- [x] Keep 50 messages, one checksummed LittleFS file each.
+- [x] Ignore identical pages repeated within a minute.
+- [x] Battery percentage and charging indicator.
+- [x] Receive on core 0; UI and storage on core 1.
+- [x] Diagnostics screen under Settings.
+- [x] Larger message text and horizontal sliding between messages.
+- [x] Yes/No confirmation for power off and delete all.
+- [x] Set the clock from AlphaPoc time pages and show reception times.
+- [x] Beep volume setting, saved to flash.
+- [x] Louder alerts and selectable ring tones.
+- [x] Clock in a larger menu bar, `--:--` until a time page arrives.
+- [x] Equal-height home icons.
+- [x] LED ring animation for new pages.
+- [ ] Replace the approximate Motorola tone using a recording or note list.
+- [x] Screen off and key lock, with a setting.
+- [x] Auto lock after configurable inactivity; two-press, both-ends unlock.
+- [x] Boot screen with a placeholder start-up sound.
+- [x] LED alert setting with colour choice.
+- [x] Softer, pitch-trimmed ring tones (balance to be judged by ear).
+- [x] Diagnostics: time since clock set and since the last page.
+- [ ] RIC names and configuration (serial commands, saved to flash).
+- [ ] Monitor-all and configured-RIC modes.
 - [ ] Add function filtering.
-- [ ] Add radio settings UI and validation.
-- [ ] Add battery and receiver status indicators.
-- [ ] Test interrupted/corrupt storage records.
-- [ ] Test full-storage behavior.
+- [ ] Radio settings and validation.
+- [ ] Repeat the alert until the page is read.
+- [ ] Validate on hardware, including persistence across power loss.
 
 ## Stage 4 checklist
 
@@ -90,9 +112,9 @@ Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation.
 - [ ] Record active-screen receive current.
 - [ ] Record screen-off continuous receive current.
 - [ ] Disable unused ESP32 and board peripherals.
-- [ ] Implement light sleep with continuous CC1101 RX.
+- [x] Implement light sleep with continuous CC1101 RX. (Built; not yet validated on hardware.)
 - [ ] Measure light-sleep current and missed-page rate.
-- [ ] Prototype CC1101 sync/FIFO wake signaling on GDO0.
+- [x] Prototype CC1101 sync/FIFO wake signaling on GDO0. (Built; not yet validated on hardware.)
 - [ ] Prototype GPIO3 deep-sleep wake.
 - [ ] Preserve GPIO15 and RF-switch state through sleep.
 - [ ] Measure ESP32 wake-to-FIFO-drain latency.
@@ -147,6 +169,12 @@ Add dated results here as implementation proceeds.
 | 2026-11-28 | Stage 2 | VM: PlatformIO 6.2.0 | Native tests after receive fixes | Pass | 15/15; adds glitch, pulse skew, sync error, and batch-end cases |
 | 2026-11-28 | Stage 2 | MMDVM source review | Transmitter baud rate | Finding | MMDVM sends POCSAG at 1200 baud; receiver changed from 512 to 1200 |
 | 2026-11-28 | Stage 2 | Physical board, `stage2-1200-merged.bin` | Live MMDVM pages, 1200 baud, 438.800 MHz | Pass | 8 syncs, 8 alphanumeric pages decoded to RIC 88; strong signal (-16 to -19 dBm); weak-signal range untested |
+| 2026-11-28 | Stage 4 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 58/58; light sleep and auto lock; `stage4a-*`; not yet tested on hardware |
+| 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 55/55; 556,182 B flash; `stage3d-*`; not yet tested on hardware |
+| 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 47/47; 534,478 B flash; `stage3c-*`; not yet tested on hardware |
+| 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests and release build | Pass | 46/46; 535,898 B flash; `stage3b-*`; not yet tested on hardware |
+| 2026-11-28 | Stage 3 | VM: PlatformIO 6.2.0 | Native tests | Pass | 37/37, adding message log, navigation, and text wrapping |
+| 2026-11-28 | Stage 3 | VM build | ESP32-S3 release build | Built | 519,746 B flash; `stage3-*`; not yet tested on hardware |
 | 2026-11-28 | Stage 1/2 | Physical board | Non-blocking serial, page beep, deep sleep | Pass | UI responsive and overflow count zero with serial unread; beep quiet; sleep and wake fine |
 | 2026-11-28 | Stage 2 | VM build | Remove serial diagnostics, raise beep volume | Built | `stage2-clean-*`; not yet tested on hardware |
 | 2026-11-28 | Stage 2 | VM: pioarduino 55.03.39 | ESP32-S3 release build | Pass | 394,006 B flash; 32,604 B RAM; `stage2-rxfix-*`; not yet tested on hardware |

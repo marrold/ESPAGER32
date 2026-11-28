@@ -15,6 +15,13 @@ public:
     void reset();
     bool feedBit(bool rawBit, Page& completed);
 
+    // Start where a radio has already matched the first 16 bits of a sync word.
+    // The following bits must complete it.
+    void beginAfterHalfSync(bool inverted);
+    // True when no batch is being received or awaited.
+    bool idle() const { return !receivingBatch_ && !expectContinuationSync_; }
+    bool inverted() const { return inverted_; }
+
     uint32_t syncCount() const { return syncCount_; }
     uint32_t batchCount() const { return batchCount_; }
     bool batchLocked() const { return receivingBatch_; }

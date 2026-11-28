@@ -1,8 +1,7 @@
 # T-Embed CC1101 POCSAG Receiver
 
 Independent firmware for a LilyGo T-Embed CC1101 POCSAG receiver. The project
-is at Stage 2: it receives and displays 1200-baud pages, beeps for each one, and
-supports manual deep sleep. Messages and Settings are still placeholders.
+is at Stage 3: pager UI and message storage.
 
 See [PLAN.md](PLAN.md) for the roadmap and [PROGRESS.md](PROGRESS.md) for the
 current implementation and hardware-test status.
@@ -43,48 +42,71 @@ pio device monitor --baud 115200
 
 ## Flash a packaged image
 
-The current receiver image is `artifacts/stage2-clean-merged.bin`, which contains the
-bootloader, partition table, Arduino boot application, and firmware at their
-correct offsets:
+The current image is `artifacts/stage4a-merged.bin`. Flash it with the helper,
+which skips the settings (NVS) partition so saved settings survive:
 
 ```sh
-esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x0 artifacts/stage2-clean-merged.bin
+tools/flash.py artifacts/stage4a-merged.bin /dev/ttyACM0
 ```
 
-Alternatively, flash the individual images of the earlier Stage 2 build:
-
-```text
-0x0000   stage2-bootloader.bin
-0x8000   stage2-partitions.bin
-0xe000   stage2-boot_app0.bin
-0x10000  stage2-firmware.bin
-```
-
-The correct serial port may differ from `/dev/ttyACM0`.
-
-## Alerts
-
-The speaker beeps once for each received page.
+Writing the merged image directly at offset 0 also works but erases saved
+settings. Stored messages survive either way. The serial port may differ.
 
 ## Controls
 
-- Rotate the encoder: move the selection.
-- Press the encoder: open or activate the selection.
-- Press Back: return to the main menu.
-- Select `Power` then `Deep sleep`: shut down the display and shared peripheral
-  rail and enter deep sleep.
-- Press Back to wake from deep sleep.
+| Control | Action |
+|---|---|
+| Turn the wheel | Slide between menu items, messages, and long-text screens; choose options |
+| Press the wheel | Open the selection, or a message's options |
+| Hold the wheel | List options: mark all read, delete all |
+| Back button | Go back; wakes the pager from deep sleep |
 
-GPIO0 is both the encoder button and a boot-strapping input. Do not hold the
-encoder button while resetting or powering on the board.
+The home menu holds Unread, Read, Settings, Screen off, and Power off. Settings
+covers volume, ring tone, LED alert colour, key lock, and diagnostics. A page
+arriving while the home menu is shown opens immediately and stays unread until
+marked read. On other screens it appears as a banner. Each new page plays the ring tone once and
+lights the LED ring.
 
-## Stage 2 receiver
+The pager keeps 50 messages in internal flash. When full it removes the oldest
+read message first, then the oldest unread one. An identical page to the same RIC
+within a minute of the last is ignored.
 
-The current build continuously listens for 1200-baud POCSAG (the rate MMDVM transmits) at 438.800 MHz on
-the 434 MHz antenna path. Open `Receive` to see CC1101 identity/status. A valid
-page automatically opens that screen and displays its RIC, function and
-payload. USB serial also logs the CC1101 identity and each completed page.
+GPIO0 is both the wheel button and a boot-strapping input. Do not hold it while
+resetting or powering on the board.
 
-The Receive screen refreshes RSSI, GDO0 edges per second, sync count, buffer
-overflows, and the CC1101 state (`0D` is receive) every second.
+## Screen off and key lock
 
+The screen turns off through `Screen off`, or after a configurable idle time
+(`Auto lock`, 30 seconds by default). Reception continues. With key lock off, a
+wheel or Back press turns it on. With key lock on (the default), a first press
+turns the screen on, a second press starts unlocking, and the wheel must then
+move the dot to one end and the other within six seconds. A new page lights the
+screen and is shown; untouched, it turns off again after ten seconds.
+
+## Sleep
+
+With the screen off, the processor light sleeps and the radio listens by itself,
+waking it on a sync word or a button press. It does **not** sleep while connected
+to a computer over USB (a charger is intended not to count). `Sleep: Off` in
+Settings disables it. Diagnostics shows sleep and wake counts.
+
+If flashing fails because the pager is asleep, wake it with a button and retry,
+or hold the wheel button while plugging it in to enter the bootloader.
+
+## Clock
+
+The menu bar shows `--:--` until a valid time page has been received.
+
+An AlphaPoc time page sets the clock: function 3, to RIC 224 (local time) or 216
+(UTC, used only until local time has been received). The text is
+`YYMMDDHHMMSS` (or DAPNET's `YYYYMMDDHHMMSS`) followed by the time as
+`yymmddhhmmss`. Time pages are not stored and do not beep. Messages received
+once the clock is set show their reception time. The clock survives deep sleep
+but not loss of power or a reset by flashing.
+
+## Receiver
+
+The pager continuously listens for 1200-baud POCSAG (the rate MMDVM transmits)
+at 438.800 MHz. Capture and decoding run on core 0; the display and storage run
+on core 1. `Settings` then `Diagnostics` shows radio, storage, and battery state.
+USB serial logs start-up details and each received page.

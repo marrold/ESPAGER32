@@ -271,6 +271,36 @@ void test_edge_decoder_tolerates_duty_cycle_skew() {
     }
 }
 
+void test_stream_resumes_after_hardware_half_sync() {
+    for (const bool inverted : {false, true}) {
+        const std::vector<bool> bits = makePageBatch(inverted);
+        pocsag::StreamDecoder stream;
+        pocsag::Page page;
+        stream.beginAfterHalfSync(inverted);
+        bool pageReady = false;
+        // Skip the preamble and the 16 sync bits the radio consumed.
+        for (size_t index = 96U + 16U; index < bits.size(); ++index) {
+            TEST_ASSERT_FALSE(stream.idle());
+            if (stream.feedBit(bits[index], page)) pageReady = true;
+        }
+        TEST_ASSERT_TRUE(pageReady);
+        TEST_ASSERT_EQUAL_STRING("AIR TEST", page.alphanumeric.c_str());
+        for (size_t index = 0; index < 32U; ++index) stream.feedBit(false, page);
+        TEST_ASSERT_TRUE(stream.idle());
+    }
+}
+
+void test_stream_gives_up_on_false_half_sync() {
+    pocsag::StreamDecoder stream;
+    pocsag::Page page;
+    stream.beginAfterHalfSync(true);
+    for (size_t index = 0; index < 16U; ++index) {
+        TEST_ASSERT_FALSE(stream.feedBit((index % 3U) == 0U, page));
+    }
+    TEST_ASSERT_TRUE(stream.idle());
+    TEST_ASSERT_EQUAL_UINT32(0U, stream.syncCount());
+}
+
 void test_stream_tolerates_two_sync_bit_errors() {
     std::vector<bool> bits = makePageBatch(false);
     bits[96 + 3] = !bits[96 + 3];
@@ -323,6 +353,8 @@ int main(int, char**) {
     RUN_TEST(test_edge_decoder_recovers_supported_baud_rates);
     RUN_TEST(test_edge_decoder_tolerates_glitches);
     RUN_TEST(test_edge_decoder_tolerates_duty_cycle_skew);
+    RUN_TEST(test_stream_resumes_after_hardware_half_sync);
+    RUN_TEST(test_stream_gives_up_on_false_half_sync);
     RUN_TEST(test_stream_tolerates_two_sync_bit_errors);
     RUN_TEST(test_stream_finishes_page_ending_on_batch_boundary);
     return UNITY_END();
