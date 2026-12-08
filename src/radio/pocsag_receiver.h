@@ -8,18 +8,26 @@
 
 #include "pocsag/page_assembler.h"
 #include "pocsag/stream_decoder.h"
+#include "radio/baud.h"
 
 namespace radio {
 
 class PocsagReceiver {
 public:
-    static constexpr uint32_t kFrequencyHz = 438800000U;
-    static constexpr uint32_t kBaud = 1200U;  // The rate MMDVM transmits.
 
     // Configure the radio, then capture and decode on a task pinned to core 0.
     bool begin(SPIClass& spi);
-    // Fetch the next decoded page, if any.
+    // Retune. Applies at once if the radio is running; do not call while it is
+    // listening for the sleeping processor. Uses SPI, like rssiDbm().
+    void setFrequency(uint32_t hz);
+    uint32_t frequency() const { return frequencyHz_; }
+    // Change the speed, one of radio::kBauds. Like setFrequency().
+    void setBaud(uint32_t baud);
+    uint32_t baud() const { return baud_; }
+    // Fetch the next decoded page, if any, with its signal strength.
     bool take(pocsag::Page& completed);
+    // Call often while awake to measure the signal. Uses SPI, like rssiDbm().
+    void sampleSignal();
 
     bool ready() const { return ready_; }
     uint8_t partNumber() const { return partNumber_; }
@@ -64,6 +72,9 @@ private:
     uint8_t receivedBytes();
     bool startCapture();
     bool update(pocsag::Page& completed);
+    void addSignal(int16_t dbm);
+    // Attach the current measurement to a page.
+    void measure(pocsag::Page& page) const;
 
     bool resetChip();
     bool waitReady(uint32_t timeoutUs = 10000U) const;
@@ -81,6 +92,12 @@ private:
     bool sleepInverted_ = true;
     bool dutyCycle_ = false;
     volatile uint32_t droppedPages_ = 0;
+    // Set by the capture task while batches are arriving.
+    volatile bool inTransmission_ = false;
+    bool wasInTransmission_ = false;
+    int32_t signalSum_ = 0;
+    uint16_t signalCount_ = 0;
+    uint32_t lastSampleMs_ = 0;
     SPIClass* spi_ = nullptr;
     SPISettings settings_{4000000U, MSBFIRST, SPI_MODE0};
     volatile Edge edges_[kEdgeBufferSize]{};
@@ -90,9 +107,12 @@ private:
     volatile uint32_t edgeCount_ = 0;
     uint32_t lastEdgeUs_ = 0;
     pocsag::StreamDecoder stream_;
-    pocsag::EdgeBitDecoder edgeDecoder_{kBaud};
+    pocsag::EdgeBitDecoder edgeDecoder_{kDefaultBaud};
+    volatile uint32_t baud_ = kDefaultBaud;
+    uint32_t decoderBaud_ = kDefaultBaud;  // Owned by the capture task.
     uint8_t partNumber_ = 0xFF;
     uint8_t version_ = 0xFF;
+    uint32_t frequencyHz_ = 438800000U;
     bool ready_ = false;
 };
 

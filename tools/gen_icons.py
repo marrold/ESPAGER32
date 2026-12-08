@@ -7,10 +7,16 @@ needs running after changing the icons.
 import pathlib
 import subprocess
 
+WIDTH = 72  # Wide enough for the two people of the group icon.
 SIZE = 64
 HEIGHT = 48  # Visible height of every icon, centred in the bitmap.
-ICONS = [("mail", "kMail"), ("drafts", "kDrafts"), ("settings", "kSettings"),
-         ("bedtime", "kSleep"), ("power_settings_new", "kPower"), ("lock", "kLock")]
+ICONS = [("mail", "kMail"), ("group", "kGroups"), ("settings", "kSettings"),
+         ("bedtime", "kSleep"), ("power_settings_new", "kPower"), ("lock", "kLock"),
+         ("volume_up", "kSound"), ("light_mode", "kDisplay"), ("notifications", "kAlerts"),
+         ("battery_full", "kBattery"), ("info", "kAbout"), ("person", "kPerson"),
+         ("notification_important", "kRepeat"), ("notifications_off", "kNotifyOff"),
+         ("priority_high", "kPriority"), ("newsmode", "kRubrics"),
+         ("build", "kGeneral")]
 root = pathlib.Path(__file__).resolve().parent.parent
 
 out = [
@@ -23,7 +29,8 @@ out = [
     "namespace ui {",
     "namespace icons {",
     "",
-    f"constexpr int kSize = {SIZE};",
+    f"constexpr int kWidth = {WIDTH};",
+    f"constexpr int kHeight = {SIZE};",
 ]
 for name, symbol in ICONS:
     data = subprocess.run(
@@ -32,12 +39,12 @@ for name, symbol in ICONS:
          "-colorspace", "Gray", "-negate",
          # Crop the margins, which differ per icon, then match their heights.
          "-fuzz", "2%", "-trim", "+repage", "-resize", f"x{HEIGHT}",
-         "-background", "black", "-gravity", "center", "-extent", f"{SIZE}x{SIZE}",
+         "-background", "black", "-gravity", "center", "-extent", f"{WIDTH}x{SIZE}",
          "-depth", "8", "gray:-"],
         check=True, capture_output=True).stdout
-    assert len(data) == SIZE * SIZE, (name, len(data))
+    assert len(data) == WIDTH * SIZE, (name, len(data))
     out.append("")
-    out.append(f"const uint8_t {symbol}[kSize * kSize] = {{")
+    out.append(f"const uint8_t {symbol}[kWidth * kHeight] = {{")
     for offset in range(0, len(data), 16):
         out.append("    " + ", ".join(str(v) for v in data[offset:offset + 16]) + ",")
     out.append("};")

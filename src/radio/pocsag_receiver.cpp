@@ -5,6 +5,7 @@
 #include <hal/gpio_ll.h>
 
 #include "board/pins.h"
+#include "frequency.h"
 
 namespace radio {
 
@@ -70,31 +71,29 @@ constexpr uint8_t kSfrx = 0x3AU;
 constexpr uint8_t kSwor = 0x38U;
 constexpr uint8_t kSworrst = 0x3CU;
 
-// Wake-on-radio timing with a 26 MHz crystal: an event every 750 / 26 MHz times
-// 10400, which is 300 ms. The first receive timeout setting is then 12.5% of it,
-// about 37 ms. The preamble lasts 480 ms at 1200 baud.
-constexpr uint16_t kWorEvent0 = 10400U;
-constexpr uint32_t kSyncWaitMs = 700U;
+// Wake-on-radio and data rate settings depend on the speed: see baud.h.
+// How often to measure during a transmission.
+constexpr uint32_t kSignalSampleMs = 20U;
 
 struct RegisterValue {
     uint8_t address;
     uint8_t value;
 };
 
-// 438.800 MHz, 2-FSK, 1199.5 baud, ~4.36 kHz deviation and
-// 58.0 kHz receiver bandwidth with a 26 MHz CC1101 crystal.
-constexpr RegisterValue kPocsag512Profile[] = {
+// 2-FSK, ~4.36 kHz deviation and 58.0 kHz receiver bandwidth with a 26 MHz
+// CC1101 crystal. The data rate (MDMCFG4/3) is set from baud.h. The frequency and the settings that depend on it
+// (FSCAL2 and TEST0) are set separately.
+constexpr RegisterValue kPocsagProfile[] = {
     {kIocfg2, 0x2E}, {kIocfg0, 0x0D}, {kFifothr, 0x47},
     {kPktlen, 0xFF}, {kPktctrl1, 0x04}, {kPktctrl0, 0x32},
     {kFsctrl1, 0x06}, {kFsctrl0, 0x00},
-    {kFreq2, 0x10}, {kFreq1, 0xE0}, {kFreq0, 0x7E},
     {kMdmcfg4, 0xF5}, {kMdmcfg3, 0x83}, {kMdmcfg2, 0x00},
     {kMdmcfg1, 0x02}, {kMdmcfg0, 0x00}, {kDeviatn, 0x13},
     {kMcsm2, 0x07}, {kMcsm0, 0x18}, {kFoccfg, 0x16}, {kBscfg, 0x6C},
     {kAgcctrl2, 0x07}, {kAgcctrl1, 0x00}, {kAgcctrl0, 0x91},
     {kWorctrl, 0xFB}, {kFrend1, 0x56}, {kFrend0, 0x10},
-    {kFscal3, 0xE9}, {kFscal2, 0x2A}, {kFscal1, 0x00}, {kFscal0, 0x1F},
-    {kTest2, 0x81}, {kTest1, 0x35}, {kTest0, 0x09},
+    {kFscal3, 0xE9}, {kFscal1, 0x00}, {kFscal0, 0x1F},
+    {kTest2, 0x81}, {kTest1, 0x35},
 };
 
 }  // namespace
@@ -163,11 +162,37 @@ uint8_t PocsagReceiver::readRegister(uint8_t address, bool status) {
 
 void PocsagReceiver::configure() {
     strobe(kSidle);
-    for (const RegisterValue& reg : kPocsag512Profile) writeRegister(reg.address, reg.value);
+    for (const RegisterValue& reg : kPocsagProfile) writeRegister(reg.address, reg.value);
+    const uint32_t word = frequencyWord(frequencyHz_);
+    writeRegister(kFreq2, static_cast<uint8_t>(word >> 16U));
+    writeRegister(kFreq1, static_cast<uint8_t>(word >> 8U));
+    writeRegister(kFreq0, static_cast<uint8_t>(word));
+    const BaudProfile rate = baudProfile(baud_);
+    writeRegister(kMdmcfg4, rate.mdmcfg4);
+    writeRegister(kMdmcfg3, rate.mdmcfg3);
+    const bool upper = upperVco(frequencyHz_);
+    writeRegister(kFscal2, upper ? 0x2A : 0x0A);
+    writeRegister(kTest0, upper ? 0x09 : 0x0B);
+    const AntennaSwitch antenna = antennaSwitch(bandFor(frequencyHz_));
+    digitalWrite(board::kRfSwitch1, antenna.sw1 ? HIGH : LOW);
+    digitalWrite(board::kRfSwitch0, antenna.sw0 ? HIGH : LOW);
+    delay(10);  // Let the antenna switch settle.
     strobe(kSfrx);
     strobe(kScal);
     delay(2);
     strobe(kSrx);
+}
+
+void PocsagReceiver::setBaud(uint32_t baud) {
+    if (!validBaud(baud) || baud == baud_) return;
+    baud_ = baud;  // The capture task picks this up for its decoder.
+    if (ready_) configure();
+}
+
+void PocsagReceiver::setFrequency(uint32_t hz) {
+    if (hz == frequencyHz_) return;
+    frequencyHz_ = hz;
+    if (ready_) configure();
 }
 
 bool PocsagReceiver::begin(SPIClass& spi) {
@@ -231,6 +256,7 @@ void PocsagReceiver::receiveTask(void* context) {
             receiver.edgeTail_ = receiver.edgeHead_;
             receiver.edgeDecoder_.reset();
             receiver.stream_.reset();
+            receiver.inTransmission_ = false;
             gpio_set_intr_type(board::kCc1101Gdo0, GPIO_INTR_ANYEDGE);
             gpio_intr_enable(board::kCc1101Gdo0);
             receiver.paused_ = false;
@@ -242,6 +268,12 @@ void PocsagReceiver::receiveTask(void* context) {
                 receiver.droppedPages_ = receiver.droppedPages_ + 1U;
             }
         }
+        if (receiver.decoderBaud_ != receiver.baud_) {
+            receiver.decoderBaud_ = receiver.baud_;
+            receiver.edgeDecoder_.setBaud(receiver.decoderBaud_);
+            receiver.stream_.reset();
+        }
+        receiver.inTransmission_ = !receiver.stream_.idle();
         // The decoder's count restarts after sleep; keep a running total.
         const uint32_t count = receiver.stream_.syncCount();
         if (count != seen) {
@@ -274,8 +306,9 @@ void PocsagReceiver::beginSleepListen(bool inverted, bool dutyCycle) {
         writeRegister(kIocfg2, 0x08);
         writeRegister(kPktctrl1, 0x80);  // Preamble quality threshold of 16.
         writeRegister(kMcsm2, 0x08);     // Timeout unless preamble or sync found.
-        writeRegister(kWorevt1, static_cast<uint8_t>(kWorEvent0 >> 8U));
-        writeRegister(kWorevt0, static_cast<uint8_t>(kWorEvent0 & 0xFFU));
+        const uint16_t event = baudProfile(baud_).worEvent0;
+        writeRegister(kWorevt1, static_cast<uint8_t>(event >> 8U));
+        writeRegister(kWorevt0, static_cast<uint8_t>(event & 0xFFU));
         writeRegister(kWorctrl, 0x78);  // Run and calibrate the RC oscillator.
     }
     restartSleepListen();
@@ -283,7 +316,8 @@ void PocsagReceiver::beginSleepListen(bool inverted, bool dutyCycle) {
 
 bool PocsagReceiver::awaitSync(IdleHandler onIdle) {
     const uint32_t started = millis();
-    while (millis() - started < kSyncWaitMs) {
+    const uint32_t wait = baudProfile(baud_).syncWaitMs;
+    while (millis() - started < wait) {
         if (digitalRead(board::kCc1101Gdo0) == HIGH) return true;
         onIdle();
         delay(2);
@@ -317,6 +351,8 @@ uint8_t PocsagReceiver::receivedBytes() {
 bool PocsagReceiver::listen(PageHandler onPage, IdleHandler onIdle) {
     constexpr uint32_t kStalledMs = 300U;
     sleepStream_.beginAfterHalfSync(sleepInverted_);
+    signalSum_ = 0;
+    signalCount_ = 0;
     pocsag::Page page;
     uint32_t lastDataMs = millis();
 
@@ -342,9 +378,13 @@ bool PocsagReceiver::listen(PageHandler onPage, IdleHandler onIdle) {
             spi_->endTransaction();
             if (!ok) break;
             lastDataMs = millis();
+            addSignal(rssiDbm());
             for (uint8_t i = 0; i < count && !sleepStream_.idle(); ++i) {
                 for (int bit = 7; bit >= 0 && !sleepStream_.idle(); --bit) {
-                    if (sleepStream_.feedBit((data[i] & (1U << bit)) != 0U, page)) onPage(page);
+                    if (sleepStream_.feedBit((data[i] & (1U << bit)) != 0U, page)) {
+                        measure(page);
+                        onPage(page);
+                    }
                 }
             }
         }
@@ -377,7 +417,35 @@ bool PocsagReceiver::take(pocsag::Page& completed) {
     if (pages_ == nullptr || xQueueReceive(pages_, &queued, 0) != pdPASS) return false;
     completed = *queued;
     delete queued;
+    measure(completed);
     return true;
+}
+
+void PocsagReceiver::sampleSignal() {
+    if (!ready_ || paused_) return;
+    const bool active = inTransmission_;
+    const bool started = active && !wasInTransmission_;
+    wasInTransmission_ = active;
+    if (started) {
+        signalSum_ = 0;
+        signalCount_ = 0;
+    }
+    if (!active) return;
+    const uint32_t now = millis();
+    if (!started && now - lastSampleMs_ < kSignalSampleMs) return;
+    lastSampleMs_ = now;
+    addSignal(rssiDbm());
+}
+
+void PocsagReceiver::addSignal(int16_t dbm) {
+    if (signalCount_ == UINT16_MAX) return;
+    signalSum_ += dbm;
+    ++signalCount_;
+}
+
+void PocsagReceiver::measure(pocsag::Page& page) const {
+    page.rssiDbm =
+        signalCount_ == 0U ? 0 : static_cast<int16_t>(signalSum_ / signalCount_);
 }
 
 void IRAM_ATTR PocsagReceiver::onGdoEdge(void* receiver) {

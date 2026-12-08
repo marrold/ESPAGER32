@@ -54,8 +54,12 @@ class EdgeBitDecoder {
 public:
     static constexpr uint32_t kDefaultBaud = 1200U;
 
-    explicit EdgeBitDecoder(uint32_t baud = kDefaultBaud)
-        : periodQ8_(static_cast<int32_t>((256000000U + baud / 2U) / baud)) {}
+    explicit EdgeBitDecoder(uint32_t baud = kDefaultBaud) { setBaud(baud); }
+    // Change the speed. Also resets.
+    void setBaud(uint32_t baud) {
+        periodQ8_ = static_cast<int32_t>((256000000U + baud / 2U) / baud);
+        reset();
+    }
 
     void reset();
     bool feedEdge(uint32_t timestampUs, bool levelAfterEdge, StreamDecoder& stream, Page& completed);
@@ -65,7 +69,7 @@ public:
     bool advance(uint32_t timestampUs, StreamDecoder& stream, Page& completed);
 
 private:
-    const int32_t periodQ8_;  // Bit period in 1/256 us.
+    int32_t periodQ8_ = 0;  // Bit period in 1/256 us.
     uint32_t lastTimeUs_ = 0;
     int32_t windowQ8_ = 0;  // Time elapsed within the current bit window.
     int32_t highQ8_ = 0;    // Portion of that time spent high.

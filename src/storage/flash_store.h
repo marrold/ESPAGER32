@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "event_log.h"
 #include "message_log.h"
 
 namespace storage {
@@ -18,6 +19,14 @@ public:
 
 private:
     bool ready_ = false;
+};
+
+// The event log's file, /events.log. A rewrite goes through a temporary file.
+class FlashEventFile : public EventFile {
+public:
+    std::string read() override;
+    bool append(const std::string& text) override;
+    bool write(const std::string& text) override;
 };
 
 }  // namespace storage

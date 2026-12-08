@@ -16,6 +16,8 @@ struct Page {
     std::string alphanumeric;
     uint16_t correctedBits = 0;
     uint16_t uncorrectableCodewords = 0;
+    // Signal strength, filled in by the radio. Zero if not measured.
+    int16_t rssiDbm = 0;
 };
 
 class PageAssembler {

@@ -16,4 +16,8 @@ struct BatteryStatus {
 void beginBattery();
 BatteryStatus readBattery();
 
+// The gauge's filtered current, negative while discharging. Returns false if it
+// could not be read.
+bool readAverageCurrent(int16_t& milliamps);
+
 }  // namespace board

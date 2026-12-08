@@ -245,7 +245,7 @@ bool decodeEdges(const std::vector<bool>& bits, int32_t skewUs, uint32_t glitchU
 }
 
 void test_edge_decoder_recovers_supported_baud_rates() {
-    for (const uint32_t baud : {512U, 1200U}) {
+    for (const uint32_t baud : {512U, 1200U, 2400U}) {
         pocsag::Page page;
         TEST_ASSERT_TRUE(decodeEdges(makePageBatch(false), 0, 0U, page, 1000U, baud));
         TEST_ASSERT_EQUAL_UINT32(123456U, page.ric);
@@ -336,10 +336,34 @@ void test_stream_finishes_page_ending_on_batch_boundary() {
     TEST_ASSERT_EQUAL_STRING("A", page.alphanumeric.c_str());
 }
 
+void test_edge_decoder_switches_speed() {
+    pocsag::EdgeBitDecoder edges(1200U);
+    edges.setBaud(2400U);
+    pocsag::StreamDecoder stream;
+    pocsag::Page page;
+    // A 2400-baud preamble and batch decode after switching.
+    const std::vector<bool> bits = makePageBatch(false);
+    bool level = false;
+    bool ready = false;
+    edges.feedEdge(1000U, level, stream, page);
+    for (size_t index = 0; index < bits.size(); ++index) {
+        const uint32_t start = 10000U + static_cast<uint32_t>(index * 1000000ULL / 2400U);
+        if (bits[index] != level) {
+            level = bits[index];
+            if (edges.feedEdge(start, level, stream, page)) ready = true;
+        }
+    }
+    const uint32_t end = 10000U + static_cast<uint32_t>(bits.size() * 1000000ULL / 2400U);
+    if (edges.advance(end + 5000U, stream, page)) ready = true;
+    TEST_ASSERT_TRUE(ready);
+    TEST_ASSERT_EQUAL_STRING("AIR TEST", page.alphanumeric.c_str());
+}
+
 }  // namespace
 
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_edge_decoder_switches_speed);
     RUN_TEST(test_known_protocol_words_are_valid);
     RUN_TEST(test_corrects_every_single_bit_position);
     RUN_TEST(test_corrects_representative_double_bit_errors);

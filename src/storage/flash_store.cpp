@@ -79,4 +79,42 @@ void FlashStore::remove(uint32_t id) {
     if (ready_) LittleFS.remove(pathFor(id, "rec"));
 }
 
+namespace {
+constexpr const char* kEventPath = "/events.log";
+constexpr const char* kEventTemporary = "/events.tmp";
+
+bool writeFile(const char* path, const char* mode, const std::string& text) {
+    File file = LittleFS.open(path, mode);
+    if (!file) return false;
+    const size_t written = text.empty()
+                               ? 0
+                               : file.write(reinterpret_cast<const uint8_t*>(text.data()),
+                                            text.size());
+    file.close();
+    return written == text.size();
+}
+}  // namespace
+
+std::string FlashEventFile::read() {
+    if (!LittleFS.exists(kEventPath)) return std::string();
+    File file = LittleFS.open(kEventPath, "r");
+    if (!file) return std::string();
+    std::string text(file.size(), '\0');
+    const size_t read =
+        text.empty() ? 0 : file.read(reinterpret_cast<uint8_t*>(&text[0]), text.size());
+    file.close();
+    text.resize(read);
+    return text;
+}
+
+bool FlashEventFile::append(const std::string& text) { return writeFile(kEventPath, "a", text); }
+
+bool FlashEventFile::write(const std::string& text) {
+    if (!writeFile(kEventTemporary, "w", text)) {
+        LittleFS.remove(kEventTemporary);
+        return false;
+    }
+    return LittleFS.rename(kEventTemporary, kEventPath);
+}
+
 }  // namespace storage

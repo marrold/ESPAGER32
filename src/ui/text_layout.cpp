@@ -32,4 +32,22 @@ std::vector<std::string> wrapText(const std::string& text, int maxWidth,
     return lines;
 }
 
+std::string germanText(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (const char c : text) {
+        switch (c) {
+            case '[': out += "Ae"; break;
+            case '\\': out += "Oe"; break;
+            case ']': out += "Ue"; break;
+            case '{': out += "ae"; break;
+            case '|': out += "oe"; break;
+            case '}': out += "ue"; break;
+            case '~': out += "ss"; break;
+            default: out += c;
+        }
+    }
+    return out;
+}
+
 }  // namespace ui

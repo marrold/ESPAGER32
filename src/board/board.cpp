@@ -78,8 +78,8 @@ void begin() {
     pinMode(kEncoderButton, INPUT_PULLUP);
     pinMode(kBackButton, INPUT_PULLUP);
 
-    // Select the 434 MHz path deterministically even though Stage 1 does not
-    // start the radio. This prevents the RF switch inputs from floating.
+    // Drive the antenna switch so that its inputs never float. The radio selects
+    // the path for its frequency when it starts.
     pinMode(kRfSwitch1, OUTPUT);
     pinMode(kRfSwitch0, OUTPUT);
     digitalWrite(kRfSwitch1, HIGH);
@@ -98,15 +98,15 @@ void setBrightness(uint8_t level) {
 const char* wakeCauseName(esp_sleep_wakeup_cause_t cause) {
     switch (cause) {
         case ESP_SLEEP_WAKEUP_EXT0:
-            return "back button";
+            return "Back button";
         case ESP_SLEEP_WAKEUP_EXT1:
-            return "external GPIO";
+            return "GPIO";
         case ESP_SLEEP_WAKEUP_TIMER:
-            return "timer";
+            return "Timer";
         case ESP_SLEEP_WAKEUP_UNDEFINED:
-            return "power-on/reset";
+            return "Power on";
         default:
-            return "other";
+            return "Other";
     }
 }
 

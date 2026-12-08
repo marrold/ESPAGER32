@@ -11,6 +11,7 @@ namespace {
 constexpr uint8_t kGaugeAddress = 0x55U;
 constexpr uint8_t kVoltage = 0x08U;
 constexpr uint8_t kCurrent = 0x0CU;
+constexpr uint8_t kAverageCurrent = 0x14U;
 constexpr uint8_t kStateOfCharge = 0x2CU;
 
 bool readWord(uint8_t command, uint16_t& value) {
@@ -46,6 +47,13 @@ BatteryStatus readBattery() {
     status.milliamps = static_cast<int16_t>(current);
     status.charging = status.milliamps > 0;
     return status;
+}
+
+bool readAverageCurrent(int16_t& milliamps) {
+    uint16_t value = 0;
+    if (!readWord(kAverageCurrent, value)) return false;
+    milliamps = static_cast<int16_t>(value);
+    return true;
 }
 
 }  // namespace board
