@@ -1,4 +1,4 @@
-# T-Embed CC1101 POCSAG Receiver Plan
+# ESPAGER32 Plan
 
 ## Goal
 
@@ -264,22 +264,22 @@ is available. Reception order must still be retained without wall-clock time.
 - Delete, archive, read, and unread operations remain correct after restart.
 - Full-storage behavior is deterministic and explained in the UI.
 
-### Later: message groups
+### Personal and group RICs
 
-Idea, not part of the current work: some RICs are shared feeds (for example
-weather) where read and unread state, repeating alerts and eviction behave
-differently from personal pages. Options to decide:
+Implemented. RICs have a name, a type (personal or group), and alert and reminder
+choices, configured over serial ([PROTOCOL.md](PROTOCOL.md)). Home shows Inbox
+and Groups. Unlisted RICs are discarded unless a build with
+`ESPAGER32_ALL_RICS` has `Show all RICs` turned on.
 
-- Home items `Inbox` and `Groups` replacing `Unread` and `Read`; Inbox shows all
-  personal pages, newest first, with unread ones marked and an `Unread only`
-  filter in the hold menu.
-- Groups lists each named group, opening its own message stream.
-- Per-group settings: alert sound or silent, wake the screen or not, repeat
-  reminders (off by default), and its own message limit so a busy feed cannot
-  evict personal pages.
-- Optionally keep only the latest message for feeds where old ones are useless.
+Ideas not implemented: a ring tone per RIC, and keeping only the latest message
+for feeds where old ones are useless.
 
-Needs RIC configuration (names and personal or group type).
+### Web flasher
+
+Implemented (`web/`, published by the Pages workflow). It installs, upgrades and
+erases firmware through the ROM bootloader, and configures, backs up and
+restores the pager over serial using [PROTOCOL.md](PROTOCOL.md). It also edits
+the rubric list, sets the PIN and downloads the event log.
 
 ### Later: deep sleep
 
@@ -308,10 +308,24 @@ Not yet decided: a setting to stop pages being displayed while locked.
 
 ### Time from the network
 
-Implemented using AlphaPoc time pages on RICs 216 (UTC) and 224 (local), function
-bits 3. Payload: the literal letters `YYMMDDHHMMSS` (DAPNET sends
-`YYYYMMDDHHMMSS`) followed by `yymmddhhmmss`. Time pages are not shown in the
-inbox. The meaning of each RIC follows DAPNET Core's `TransmissionManager`.
+Implemented. The clock keeps UTC, set from DAPNET's UTC time pages: AlphaPoc
+(RIC 216), Skyper (RIC 2504) and Swissphone (RIC 200). DAPNET's local time pages
+(224 and 208) carry German time and are ignored. Local time comes from the
+`timezone` setting (a table of IANA zones with their summer-time rules) and the
+`dst` setting. Time pages are not shown in the inbox.
+
+### DAPNET rubrics and transmitter idents
+
+Implemented. Rubric names (RIC 4512) and news (RIC 4520) are decoded as DAPNET
+Core's `SkyperProtocol.java` sends them, and shown rubrics appear as groups. The
+Skyper activation call is ignored: every rubric is always available. The Rx list
+shows transmitter names sent to RIC 8. See [DEVELOPMENT.md](DEVELOPMENT.md).
+
+### Event log
+
+Implemented, off by default: boots, battery levels and charger changes, with UTC
+times, appended to a small file in flash and exported over serial or the web
+page.
 
 ### Later: infrared cloning and configuration
 
@@ -399,7 +413,7 @@ pager mode.
 
 ### Current sleep implementation (light sleep)
 
-With the screen off and no USB host, the ESP32 light sleeps while the CC1101
+With the screen off and no external power, the ESP32 light sleeps while the CC1101
 receives continuously in FIFO mode. The radio matches the first half of the sync
 word (15 of 16 bits), raises GDO0 to wake the processor, and buffers the data.
 Deep sleep was not used: restarting takes long enough to risk overflowing the
@@ -429,13 +443,12 @@ Wake-on-Radio is not used yet. Current draw and missed-page rate are unmeasured.
 
 ## Decisions still needed
 
-- Initial POCSAG receive frequency for live testing.
 - Exact board revision and whether TFT reset is physically connected.
-- Display library choice after the smallest bring-up experiment.
-- Whether Stage 3 saved pages need true wall-clock timestamps.
-- Maximum inbox/archive size.
-- Whether filtered RICs alert differently from monitor-all traffic.
 - Target battery life and acceptable missed-page rate for Stage 4.
+
+Settled: 438.800 MHz for live testing; Bruce's patched TFT_eSPI; wall-clock
+times from DAPNET time pages; 50 personal, 20 per group and 250 messages in all;
+unlisted pages (all-RICs builds only) alert once without reminders.
 
 ## Reference material
 
