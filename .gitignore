@@ -19,3 +19,6 @@ __pycache__/
 *.log
 coredump.bin
 .env
+
+# A personal config for tools/config.py and tools/send_pages.py.
+/pager.json

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "settings": {
+    "owner": "",
+    "frequency_hz": 438800000,
+    "volume": 8,
+    "ringtone": "Beep",
+    "led": "Green",
+    "reminder": "15m",
+    "brightness": 5,
+    "theme": "Blue",
+    "timeout": "30s",
+    "keylock": true,
+    "saver": "low",
+    "dedupe": "30m",
+    "mute": false,
+    "chargelights": true,
+    "rubrics": false,
+    "rubric_ric": 4520,
+    "rubric_name_ric": 4512,
+    "rubric_select": "open",
+    "timezone": "Europe/London",
+    "dst": "auto"
+  },
+  "rics": [
+    {"ric": 88, "type": "personal", "name": "Alex", "notify": true, "remind": true, "muted": false, "priority": false},
+    {"ric": 1000, "type": "group", "name": "News", "notify": true, "remind": false, "muted": false, "priority": false},
+    {"ric": 1001, "type": "group", "name": "Weather", "notify": true, "remind": false, "muted": true, "priority": false}
+  ],
+  "rubric_choices": {"shown": [], "hidden": []},
+  "rubric_names": {}
+}
