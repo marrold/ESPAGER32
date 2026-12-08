@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESPAGER32</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply a saved theme before the page draws, so it does not flash.
+    try {
+      const theme = localStorage.getItem("theme");
+      if (theme === "light" || theme === "dark") document.documentElement.style.colorScheme = theme;
+    } catch {}
+  </script>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>ESPAGER32</h1>
+      <p class="muted">Set up, update and back up a pager from Chrome or Edge.</p>
+    </div>
+    <button type="button" id="theme" class="theme" aria-label="Switch theme"></button>
+  </header>
+
+  <div class="connection">
+    <p id="device" data-state="none">Not connected</p>
+    <button id="connect" class="primary">Connect</button>
+  </div>
+  <p id="unsupported" class="notice warn" hidden>This browser cannot use serial ports. Use Chrome or Edge on a computer.</p>
+
+  <section>
+    <h2>Firmware</h2>
+    <div class="row">
+      <select id="release" aria-label="Version" disabled><option>Loading…</option></select>
+      <button id="upgrade" data-action="upgrade" data-firmware class="primary" hidden>Upgrade</button>
+      <button id="install" data-action="install" data-firmware>Install</button>
+      <span class="spacer"></span>
+      <button data-action="erase" class="danger">Erase</button>
+    </div>
+    <p id="firmware-help" class="muted small"></p>
+    <div id="status" hidden>
+      <p id="message" class="notice" role="status"></p>
+      <progress id="progress" max="1" hidden></progress>
+    </div>
+  </section>
+
+  <form id="editor" hidden>
+    <fieldset id="editor-fields">
+      <section>
+        <h2>Settings</h2>
+        <div class="row files">
+          <button type="button" id="load-config">Import settings from file</button>
+          <button type="button" id="save-config">Export settings to file</button>
+        </div>
+        <div id="settings"></div>
+      </section>
+      <section>
+        <h2>RICs</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>RIC</th><th>Name</th><th>Type</th><th>Notify</th><th>Remind</th><th>Muted</th><th>Priority</th><th></th></tr>
+            </thead>
+            <tbody id="rics"></tbody>
+          </table>
+        </div>
+        <button type="button" id="add-ric" class="link">+ Add RIC</button>
+      </section>
+      <div class="bar">
+        <button type="submit" id="save" class="primary">Save to pager</button>
+        <button type="button" id="revert">Revert</button>
+      </div>
+      <input type="file" id="config-file" accept=".json,application/json" hidden>
+    </fieldset>
+  </form>
+
+
+  <section id="pin" hidden>
+    <h2>PIN</h2>
+    <div class="row">
+      <button type="button" id="pin-set">Set PIN</button>
+      <button type="button" id="pin-clear" class="danger" hidden>Remove PIN</button>
+    </div>
+    <p class="muted small"><span id="pin-state"></span> A PIN stops the RICs, rubric settings, frequency, baud rate and owner being changed without it.</p>
+  </section>
+
+  <section>
+    <h2>Backup</h2>
+    <div class="row">
+      <button data-action="backup">Back up</button>
+      <button data-action="restore">Restore</button>
+    </div>
+    <p class="muted small">Settings, RICs and messages, as a JSON file. Keep it private.</p>
+    <input type="file" id="restore-file" accept=".json,application/json" hidden>
+  </section>
+
+  <section id="events" hidden>
+    <h2>Event log</h2>
+    <div class="row">
+      <button data-action="downloadLog">Download</button>
+      <button data-action="clearLog">Clear</button>
+    </div>
+    <p class="muted small">Boots, battery levels and charging, with UTC times, once the
+      pager's clock is set. Turn it on with Event log under Settings, General.</p>
+  </section>
+
+  <details>
+    <summary>Log</summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+
+<dialog id="dialog">
+  <h2 id="dialog-title"></h2>
+  <p id="dialog-text"></p>
+  <div id="dialog-options"></div>
+  <div id="dialog-buttons" class="row end"></div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
