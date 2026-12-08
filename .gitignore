@@ -1,5 +1,6 @@
 # Build output
 .pio/
+_site/
 artifacts/*
 !artifacts/.gitkeep
 

@@ -1,0 +1,49 @@
+# Publish the web flasher with the firmware from the GitHub releases.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, tools/build_site.py, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download released firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir releases
+          tags=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName')
+          for tag in $tags; do
+            # Releases before 0.8.2 used the old name, espage32.
+            gh release download "$tag" --dir releases \
+              --pattern 'espager32-*-merged.bin' --pattern 'espage32-*-merged.bin' ||
+              echo "::warning::No firmware in $tag"
+          done
+
+      - name: Build
+        run: python3 tools/build_site.py --firmware releases --output _site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
