@@ -1,8 +1,10 @@
 
 
-# ESPAGER32
+# <img src="web/logo.svg" alt="" height="30"> ESPAGER32
 
 The ESPAGER32 firmware turns a [LilyGo T-Embed CC1101](https://github.com/Xinyuan-LilyGO/T-Embed-CC1101) into a POCSAG pager, for use with [DAPNET](https://hampager.de/) or other networks.
+
+Install it, set it up and read the user guide at **<https://marrold.github.io/ESPAGER32/>**.
 
 ## Features
 
