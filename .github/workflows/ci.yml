@@ -1,0 +1,33 @@
+# Test and build every pull request and every push to main. Make "CI passed"
+# a required status check on main (Settings, Branches) so a pull request can
+# only be merged once the tests pass and the firmware builds.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  # One check to require, whatever jobs build.yml holds. It runs even when they
+  # fail, because a required check that is skipped counts as passing.
+  passed:
+    name: CI passed
+    if: always()
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the build and tests
+        run: |
+          echo "Build and tests: ${{ needs.build.result }}"
+          test "${{ needs.build.result }}" = success

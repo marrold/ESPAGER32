@@ -1,0 +1,93 @@
+# Test and build the firmware. Called by ci.yml and release.yml so that both
+# use the same steps. Uploads an artifact named "firmware" holding the merged
+# image, the ELF for debugging, and their SHA-256 checksums.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version in the file names; defaults to src/version.h plus the commit
+        type: string
+        default: ""
+
+env:
+  PLATFORMIO_VERSION: "6.1.19"
+  # Bruce's patched TFT_eSPI, which the firmware links against.
+  BRUCE_COMMIT: 2b6ba4d490bfcf94ce2574c6154537dbd5838c3d
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('platformio.ini') }}
+      - run: pip install "platformio==$PLATFORMIO_VERSION"
+
+      - name: Run the native tests
+        run: |
+          set -o pipefail
+          pio test -e native | tee test.log
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "### Unit tests"
+            echo '```'
+            grep -E "test cases|SUCCESS|FAILED|ERROR" test.log | tail -n 20 || echo "No test output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('platformio.ini') }}
+      - run: pip install "platformio==$PLATFORMIO_VERSION"
+
+      - name: Fetch the display library
+        run: |
+          git clone --filter=blob:none https://github.com/BruceDevices/firmware.git firmware
+          git -C firmware checkout "$BRUCE_COMMIT"
+
+      - name: Build
+        run: pio run -e t-embed-cc1101
+
+      - name: Name the files
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            VERSION="$(sed -n 's/.*kFirmwareVersion = "\(.*\)";.*/\1/p' src/version.h)-g${GITHUB_SHA::7}"
+          fi
+          mkdir out
+          cp .pio/build/t-embed-cc1101/firmware.factory.bin "out/espager32-$VERSION-merged.bin"
+          cp .pio/build/t-embed-cc1101/firmware.elf "out/espager32-$VERSION-firmware.elf"
+          (cd out && sha256sum espager32-* > "espager32-$VERSION.sha256")
+          {
+            echo "### Firmware $VERSION"
+            echo '```'
+            cat "out/espager32-$VERSION.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out/
+          if-no-files-found: error
