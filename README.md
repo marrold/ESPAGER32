@@ -67,7 +67,6 @@ The alternative is to either remove the RGB LEDs entirely, or study the schemati
 GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)). The
 firmware uses Bruce's modified TFT_eSPI, under the same licence, and Google's
 Material Symbols icons (Apache 2.0). The web flasher includes esptool-js
-(Apache 2.0), pako (MIT) and GitHub Corners (MIT), and LilyGo's photo of the
-board.
+(Apache 2.0), pako (MIT) and GitHub Corners (MIT).
 
 Developer notes are in [DEVELOPMENT.md](DEVELOPMENT.md).

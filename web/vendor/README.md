@@ -13,9 +13,6 @@ Gailly and Mark Adler, under the zlib License.
 under the Apache License 2.0 (`../../assets/icons/LICENSE`), coloured and
 cropped.
 
-The pager in `../screens/` is LilyGo's product photo (`assets/photos/`), with
-the firmware's screens added by `tools/device_shots.py`.
-
 The GitHub link in the top-right corner is
 [GitHub Corners](https://github.com/tholman/github-corners) by Tim Holman, MIT
 License, recoloured to follow the page's theme.

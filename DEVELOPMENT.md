@@ -301,5 +301,4 @@ AGPL-3.0-or-later (`LICENSE`), because the firmware links Bruce's modified
 TFT_eSPI. Switching to upstream TFT_eSPI would remove that requirement but needs
 a display test. The firmware's icons are Google's Material Symbols
 (Apache-2.0, `assets/icons/`). The web flasher bundles esptool-js (Apache-2.0),
-pako (MIT) and GitHub Corners (MIT), and shows LilyGo's photo of the board; see
-`web/vendor/README.md`.
+pako (MIT) and GitHub Corners (MIT); see `web/vendor/README.md`.
