@@ -78,6 +78,15 @@ python3 -m http.server --directory _site --bind localhost 8000
 
 - Under WSL, detach the pager from WSL (`usbipd detach`) so that Windows has the
   serial port.
+- The page has three views, Home, Programming and Docs, switched by `nav.js` from
+  the address's hash (`#home` or none, `#programming`, `#docs`, or
+  `#docs-<section>`). Switching never reloads the page, so a connected pager
+  stays connected. Docs is the user guide, in `index.html`; update it when the
+  firmware's behaviour or settings change.
+- `web/screens/` holds the Home view's pictures: screens from
+  `tools/render_screens.py --scale 2` put onto LilyGo's photo of the pager
+  (`assets/photos/`) by `tools/device_shots.py`. Make them again when the UI
+  changes.
 - The version list holds every merged image; the newest non-beta is selected.
 - The ESP32-S3's USB port resets the chip if RTS is raised while DTR is low.
   Opening and closing a port moves both, so `device.js` lowers RTS straight after

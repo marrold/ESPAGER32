@@ -379,10 +379,9 @@ async function restore(file) {
 
 // ---- Theme ----
 
-// The browser's choice until the button is used; then the saved choice.
+// Dark until the button is used; then the saved choice.
 function currentTheme() {
-  return document.documentElement.style.colorScheme ||
-    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  return document.documentElement.style.colorScheme || "dark";
 }
 
 function showThemeButton() {
@@ -395,7 +394,6 @@ $("theme").onclick = () => {
   try { localStorage.setItem("theme", next); } catch {}
   showThemeButton();
 };
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showThemeButton);
 showThemeButton();
 
 // ---- Wiring ----

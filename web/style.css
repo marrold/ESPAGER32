@@ -20,9 +20,45 @@ body {
   color: var(--text);
   font: 500 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 
-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  letter-spacing: -.01em;
+}
+.brand img { display: block; }
+.tabs { display: flex; gap: 1.25rem; align-self: stretch; }
+.tabs a {
+  display: flex;
+  align-items: center;
+  padding: .85rem 0 calc(.85rem - 2px);
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--primary); }
+
 header h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
 header p { margin: .15rem 0 0; }
 .muted { color: var(--muted); }
@@ -182,8 +218,124 @@ dialog h2 { border: 0; padding: 0; font-size: 1.1rem; text-transform: none; lett
 #dialog-options label { display: block; margin-bottom: .25rem; }
 #dialog-options:not(:empty) { margin-bottom: 1rem; }
 
+/* Home. */
+.hero { padding: 1rem 0 0; }
+.hero p { margin: 0 0 .8rem; line-height: 1.6; color: var(--muted); }
+.hero .lead { font-size: 1.1rem; color: var(--text); text-align: justify; }
+/* Screens on LilyGo's photo of the pager (tools/device_shots.py). */
+.device, .closeup { margin: 0; }
+.device img, .closeup img { display: block; width: 100%; height: auto; }
+.device { margin-top: 2.25rem; }
+.device img { filter: drop-shadow(0 6px 14px rgb(0 0 0 / .18)); }
+.closeup img { border-radius: 10px; outline: 1px solid var(--line); }
+.closeup figcaption { margin-top: .5rem; font-size: .85rem; color: var(--muted); }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 1rem; }
+.features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem 2rem;
+  margin: 0;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.features strong { color: var(--text); }
+.credit { margin-top: 2.5rem; }
+
+/* Docs: reading text rather than controls. */
+a { color: var(--primary); }
+.docs section, .docs h3[id] { scroll-margin-top: 4rem; }
+.docs h2 {
+  font-size: 1.15rem;
+  text-transform: none;
+  letter-spacing: -.005em;
+}
+.docs h3 { margin: 1.25rem 0 .4rem; font-size: .95rem; font-weight: 700; }
+.docs p, .docs li, .docs dd { line-height: 1.6; }
+.docs p { margin: 0 0 .8rem; }
+.docs ol, .docs ul { margin: 0 0 .8rem; padding-left: 1.4rem; }
+.docs li + li { margin-top: .3rem; }
+.docs dl { margin: 0 0 .8rem; }
+.docs dt { font-weight: 700; margin-top: .7rem; }
+.docs dt:first-child { margin-top: 0; }
+.docs dd { margin: .1rem 0 0; color: var(--muted); }
+.docs code {
+  font-size: .85em;
+  padding: .1em .35em;
+  border-radius: 4px;
+  background: var(--surface);
+}
+.docs .notice { margin: 0 0 .8rem; }
+.docs table { margin-bottom: .8rem; }
+.docs th, .docs td { vertical-align: top; text-align: left !important; padding: .45rem .5rem .45rem 0; }
+.docs tbody th { width: 9rem; font-size: .9rem; }
+.docs tr.group th { padding-top: 1.1rem; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.docs td:first-child { width: auto; }
+.toc { margin-top: 1.5rem; padding: .9rem 1rem; background: var(--surface); border-radius: var(--radius); }
+.toc ol { columns: 2; column-gap: 2rem; margin: 0; }
+.toc li { break-inside: avoid; }
+.toc ul { margin: .25rem 0 0; padding-left: 1.1rem; list-style: none; font-size: .9rem; }
+.toc ul li + li { margin-top: .15rem; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+
 @media (max-width: 34rem) {
   main { padding-top: 1.5rem; }
+  .topbar-inner { gap: 1rem; }
+  .toc ol { columns: 1; }
+  .gallery, .features { grid-template-columns: 1fr; }
+  .docs table { min-width: 0; }
   .connection { flex-wrap: wrap; }
   table { min-width: 38rem; }
+}
+
+/* Close-ups open larger in a lightbox (lightbox.js). */
+a.zoom { display: block; cursor: zoom-in; border-radius: 10px; }
+a.zoom img { transition: filter .15s; }
+a.zoom:hover img { filter: brightness(1.08); }
+#lightbox {
+  width: auto;
+  max-width: min(92vw, 1290px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  cursor: zoom-out;
+}
+#lightbox::backdrop { background: rgb(0 0 0 / .8); }
+#lightbox img { display: block; width: 100%; max-height: 80vh; object-fit: contain; }
+#lightbox p { margin: .75rem 0 0; text-align: center; color: #e4e6e8; }
+.lightbox-close {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / .15);
+  color: #fff;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.lightbox-close:hover:enabled { background: rgb(255 255 255 / .25); }
+
+/* GitHub corner (Tim Holman's GitHub Corners, MIT), in the theme's colours. */
+.github-corner { position: absolute; top: 0; right: 0; z-index: 2; }
+.github-corner svg { display: block; fill: var(--text); color: var(--bg); }
+.github-corner .octo-arm { transform-origin: 130px 106px; }
+.github-corner:hover .octo-arm { animation: octocat-wave 560ms ease-in-out; }
+@keyframes octocat-wave {
+  0%, 100% { transform: rotate(0); }
+  20%, 60% { transform: rotate(-25deg); }
+  40%, 80% { transform: rotate(10deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .github-corner:hover .octo-arm { animation: none; }
+}
+/* Keep the theme button clear of the corner on narrower windows. */
+@media (max-width: 51rem) {
+  .topbar-inner { padding-right: 5rem; }
 }
