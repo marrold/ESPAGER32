@@ -5,7 +5,7 @@ Last updated: 2026-12-09
 ## Current status
 
 **Phase:** Stages 1 to 3 complete, validated on the hardware and in daily use
-(the source is at firmware 0.8.6). Stage 3 still lists function filtering
+(the source is at firmware 0.9.0). Stage 3 still lists function filtering
 and radio settings. Stage 4 has started: battery life in
 saver High and the GPIO15 rail have been measured (see POWER.md). Weak-signal
 range testing is deferred.
