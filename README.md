@@ -36,6 +36,9 @@ data. To upgrade and keep them, use
 repository, which writes the same image but skips that area. Stored messages
 are kept either way.
 
+Each release also has the ELF file, for debugging, and a `.sha256` file with
+the checksums.
+
 ## Configuring
 
 Connect the pager to the [web flasher](https://marrold.github.io/ESPAGER32/#programming)
@@ -62,7 +65,9 @@ The alternative is to either remove the RGB LEDs entirely, or study the schemati
 ## Licence
 
 GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)). The
-firmware uses Bruce's modified TFT_eSPI, under the same licence. The web
-flasher includes esptool-js (Apache 2.0) and pako (MIT).
+firmware uses Bruce's modified TFT_eSPI, under the same licence, and Google's
+Material Symbols icons (Apache 2.0). The web flasher includes esptool-js
+(Apache 2.0), pako (MIT) and GitHub Corners (MIT), and LilyGo's photo of the
+board.
 
 Developer notes are in [DEVELOPMENT.md](DEVELOPMENT.md).

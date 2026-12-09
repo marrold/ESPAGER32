@@ -279,7 +279,8 @@ for feeds where old ones are useless.
 Implemented (`web/`, published by the Pages workflow). It installs, upgrades and
 erases firmware through the ROM bootloader, and configures, backs up and
 restores the pager over serial using [PROTOCOL.md](PROTOCOL.md). It also edits
-the rubric list, sets the PIN and downloads the event log.
+the rubric list, sets the PIN and downloads the event log, and has a Home page
+and a user guide (Docs).
 
 ### Later: deep sleep
 
@@ -418,7 +419,9 @@ receives continuously in FIFO mode. The radio matches the first half of the sync
 word (15 of 16 bits), raises GDO0 to wake the processor, and buffers the data.
 Deep sleep was not used: restarting takes long enough to risk overflowing the
 64-byte FIFO (about 0.4 s of data at 1200 baud), and this has not been measured.
-Wake-on-Radio is not used yet. Current draw and missed-page rate are unmeasured.
+Battery saver High adds Wake-on-Radio, switching the receiver on about every
+300 ms at 1200 baud. Battery life in High has been measured ([POWER.md](POWER.md));
+the missed-page rate has not.
 
 ## Testing strategy
 
@@ -443,10 +446,11 @@ Wake-on-Radio is not used yet. Current draw and missed-page rate are unmeasured.
 
 ## Decisions still needed
 
-- Exact board revision and whether TFT reset is physically connected.
+- Exact board revision.
 - Target battery life and acceptable missed-page rate for Stage 4.
 
-Settled: 438.800 MHz for live testing; Bruce's patched TFT_eSPI; wall-clock
+Settled: 438.800 MHz for live testing; Bruce's patched TFT_eSPI; no TFT reset
+pin (the panel starts reliably without one); wall-clock
 times from DAPNET time pages; 50 personal, 20 per group and 250 messages in all;
 unlisted pages (all-RICs builds only) alert once without reminders.
 

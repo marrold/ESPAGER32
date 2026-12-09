@@ -2,8 +2,8 @@
 
 How to build, flash, release and test ESPAGER32, and how the firmware behaves.
 [PROTOCOL.md](PROTOCOL.md) covers the serial protocol, [PLAN.md](PLAN.md) the
-roadmap, [PROGRESS.md](PROGRESS.md) test status, and [HARDWARE.md](HARDWARE.md)
-board research.
+roadmap, [PROGRESS.md](PROGRESS.md) test status, [POWER.md](POWER.md) battery
+measurements and ideas, and [HARDWARE.md](HARDWARE.md) board research.
 
 ## Build
 
@@ -41,7 +41,13 @@ pio test -e native     # unit tests, on this computer
 - The version is `kFirmwareVersion` in `src/version.h`.
 - To release, set it, commit, and push a matching tag such as `v0.5.10`. A tag
   with a suffix, such as `v0.6.0-beta.1`, is a beta. The release workflow checks
-  the tag against `src/version.h`.
+  the tag against `src/version.h`, runs the unit tests, builds, and publishes a
+  GitHub release with the merged image, the ELF and a `.sha256` file.
+- Every pull request and push to `main` runs the unit tests and builds the
+  firmware (`ci.yml`). The image, ELF and checksums are kept as the run's
+  `firmware` artifact. Both workflows use the steps in `build.yml`.
+- To block merging until CI passes, make **CI passed** a required status check
+  for `main` (Settings, Branches, branch protection rule).
 - The Pages workflow builds the web flasher with the firmware attached to every
   GitHub release. Set the repository's Pages source to GitHub Actions.
 
@@ -99,6 +105,8 @@ python3 -m http.server --directory _site --bind localhost 8000
 - The Rubrics section lists the known rubrics as a table (number, name, shown,
   delete). An unchanged table sends back exactly what was read, so saving
   other settings does not trip the PIN.
+- The page starts in dark mode; the theme button's choice is saved in the
+  browser.
 - `?noserial` on the address stops the page sending any command to the
   firmware: it neither identifies the pager nor reads its config, and Upgrade
   writes without checking. This is for recovering a pager whose firmware
@@ -112,6 +120,8 @@ python3 -m http.server --directory _site --bind localhost 8000
 | `tools/config.py import pager.json` | Apply a config; asks for the PIN if needed, or `--pin` |
 | `tools/send_pages.py` | Set the clock (UTC, RIC 216) and page each RIC in `pager.json` through an RP2350DVTest station |
 | `tools/render_screens.py` | Draw every screen without a pager |
+| `tools/device_shots.py` | Put rendered screens onto the pager photo for the web page |
+| `tools/gen_icons.py` | Convert `assets/icons/` to `src/ui/icons.h` |
 | `tools/build_site.py` | Assemble the web flasher |
 | `tools/flash.py` | Flash a merged image, keeping NVS |
 
@@ -131,16 +141,19 @@ monitor first; use `--port` if the device is not found.
 
 `render_screens.py` compiles the real controller and renderer for this computer
 with a stand-in for the display library (`tools/screens/`). It needs `g++`,
-Pillow and the `firmware/` checkout, and writes each screen, a contact sheet and
-a navigation tree to `artifacts/screens/`. Each screen is reached by replaying
+Pillow and the `firmware/` checkout, and writes a contact sheet and a
+navigation tree to `artifacts/screens/`, with each screen in its `screens/`
+folder. Each screen is reached by replaying
 input, and the script fails if the controller does not end up where expected.
 Adding a menu row shifts the turns needed to reach later screens.
 
 ## Build worker
 
-Builds and tests have run on a Debian 12 VM at `/opt/t-embed-pocsag`: sync
-`src`, `test` and `platformio.ini`, run `pio test -e native` and `pio run`, then
-copy `.pio/build/t-embed-cc1101/firmware.factory.bin` back as
+GitHub Actions builds and tests every pull request and release (`build.yml`),
+with PlatformIO 6.1.19. pioarduino needs a newer Python than some systems have,
+so local builds have run on a throwaway Debian 12 VM instead: sync `src`,
+`test` and `platformio.ini`, run `pio test -e native` and `pio run`, then copy
+`.pio/build/t-embed-cc1101/firmware.factory.bin` back as
 `artifacts/espager32-<version>-merged.bin` and record its SHA-256 in
 `artifacts/SHA256SUMS`.
 
@@ -149,7 +162,7 @@ copy `.pio/build/t-embed-cc1101/firmware.factory.bin` back as
 - POCSAG at one of 512, 1200 (default, as MMDVM and DAPNET send) or 2400 baud,
   2-FSK, 438.800 MHz by default. `src/radio/baud.h` holds each speed's CC1101
   data rate and wake-on-radio period (600, 300 and 150 ms: about half the
-  576-bit preamble). Only 1200 has been tested on air.
+  576-bit preamble).
 - Capture and decoding run on core 0; the display and storage on core 1.
 - While awake, the CC1101 runs in asynchronous mode: GDO0 edges are timestamped
   by an interrupt and recovered into bits by majority vote over each bit
@@ -216,10 +229,9 @@ copy `.pio/build/t-embed-cc1101/firmware.factory.bin` back as
   available, with no expiry. Each news number holds one message: new text replaces it, unread, and
   the same text is ignored. News never alerts. It is stored under made-up RICs
   above the 21-bit range (`0x200000` plus the rubric number), with the news
-  number in the record's slot byte; names are saved in NVS. News from a real
-  DAPNET transmitter was received and stored on 2026-11-29, but the pager was
-  reported showing rubric 29 where the gateway logged 28: still to check, with
-  the serial `Rubric news:` line. Names have not yet been seen on air.
+  number in the record's slot byte; names are saved in NVS. Rubric names and
+  news from real DAPNET transmitters have been received, with the right rubric
+  numbers.
 - `german` spells out the DIN 66003 umlaut stand-ins when displaying, because
   the fonts have no umlauts. Stored text is unchanged.
 - The clock survives deep sleep and software reboots, not power loss or
@@ -287,5 +299,7 @@ read and delete it; the web page downloads it as text.
 
 AGPL-3.0-or-later (`LICENSE`), because the firmware links Bruce's modified
 TFT_eSPI. Switching to upstream TFT_eSPI would remove that requirement but needs
-a display test. The web flasher bundles esptool-js (Apache-2.0) and pako (MIT);
-see `web/vendor/README.md`.
+a display test. The firmware's icons are Google's Material Symbols
+(Apache-2.0, `assets/icons/`). The web flasher bundles esptool-js (Apache-2.0),
+pako (MIT) and GitHub Corners (MIT), and shows LilyGo's photo of the board; see
+`web/vendor/README.md`.

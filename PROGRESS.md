@@ -1,21 +1,23 @@
 # ESPAGER32 Progress
 
-Last updated: 2026-11-30
+Last updated: 2026-12-09
 
 ## Current status
 
-**Phase:** Stage 3 complete in firmware 0.8.1 and in daily use on the
-hardware, with some features still unvalidated (see the Stage 3 checklist).
-Stage 4 power measurement has not started. Weak-signal range testing is
-deferred.
+**Phase:** Stages 1 to 3 complete, validated on the hardware and in daily use
+(the source is at firmware 0.8.6). Stage 3 still lists function filtering
+and radio settings. Stage 4 has started: battery life in
+saver High and the GPIO15 rail have been measured (see POWER.md). Weak-signal
+range testing is deferred.
 
 The firmware receives and stores pages for personal and group RICs, sets its
 clock from DAPNET, receives DAPNET rubrics, and is configured over serial or the
 web flasher. 142 native tests cover the decoder, storage, controller, settings,
-protocol, time zones, rubrics and event log. The Debian 12 x86-64 build VM at
-`/opt/t-embed-pocsag` is the sole build/test worker. It successfully produced
-the current artifacts with PlatformIO Core 6.2.0, pioarduino 55.03.39,
-Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation.
+protocol, time zones, rubrics and event log. Recent builds and tests ran on
+throwaway Debian 12 VMs with PlatformIO Core 6.1.19, pioarduino 55.03.39,
+Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation. GitHub
+Actions workflows that test, build and release the firmware are written but have
+not yet run.
 
 ## Overall milestones
 
@@ -25,10 +27,9 @@ Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation.
 - [x] Outline the POCSAG capture and decoding pipeline.
 - [x] Identify CC1101/ESP32 wake-up as the main Stage 4 technical risk.
 - [x] Prepare a remote PlatformIO/Docker build worker.
-- [ ] Stage 1: code complete; physical UI and sleep/wake validation pending.
-- [ ] Stage 2: receiver path implemented; physical RF validation pending.
-- [x] Stage 3: pager UI, filtering, and persistence (some hardware checks
-  remain; see below).
+- [x] Stage 1: code complete and validated on hardware.
+- [x] Stage 2: receiver path implemented and validated on air.
+- [x] Stage 3: pager UI, filtering, and persistence.
 - [ ] Stage 4: measured power optimization and radio wake.
 
 ## Stage 1 checklist
@@ -38,17 +39,18 @@ Arduino-ESP32 3.3.9, and Bruce's patched TFT_eSPI 2.5.43 implementation.
 - [x] Initialize USB serial logging.
 - [x] Initialize shared SPI with all inactive CS pins high.
 - [x] Bring up the ST7789 display.
-- [x] Use TFT reset GPIO40 to match Bruce's T-Embed-CC1101 target.
+- [x] Use TFT reset GPIO40 to match Bruce's T-Embed-CC1101 target. (Later
+  dropped: the panel needs no reset pin, and GPIO40 is the speaker's.)
 - [x] Read encoder GPIO4/5 reliably.
-- [ ] Read encoder push GPIO0 with debounce.
-- [ ] Read Back GPIO6 with debounce.
+- [x] Read encoder push GPIO0 with debounce.
+- [x] Read Back GPIO6 with debounce.
 - [x] Implement the screen-state machine.
 - [x] Add Receive, Messages, Settings, and Power menu entries.
 - [x] Add placeholder screens for non-power entries.
 - [x] Put the display and peripherals into a safe state before sleeping.
 - [x] Enter deep sleep from the Power menu.
 - [x] Wake from GPIO6.
-- [ ] Complete ten consecutive sleep/wake cycles.
+- [x] Complete ten consecutive sleep/wake cycles.
 
 ## Stage 2 checklist
 
@@ -98,7 +100,9 @@ hardware validation is the last item.
 - [x] Clock in a larger menu bar, `--:--` until a time page arrives.
 - [x] Equal-height home icons.
 - [x] LED ring animation for new pages.
-- [ ] Replace the approximate Motorola tone using a recording or note list.
+- [x] Replace the approximate Motorola tone using a recording or note list.
+  (2026-12-09: transcribed from a recording of a Motorola radio's start-up
+  sound; approved from a rendered preview.)
 - [x] Screen off and key lock, with a setting.
 - [x] Auto lock after configurable inactivity; two-press, both-ends unlock.
 - [x] Repeat the alert until acknowledged, with a configurable interval.
@@ -124,20 +128,19 @@ hardware validation is the last item.
 - [x] PIN protecting RICs, rubric settings, frequency, baud rate and owner.
 - [x] Mute, per-group mute and priority RICs; themes; owner; German text.
 - [x] Signal strength per message; Rx list with DAPNET transmitter idents.
-- [x] Baud rate 512, 1200 or 2400 (only 1200 tested on air).
+- [x] Baud rate 512, 1200 or 2400.
 - [x] Skyper and Swissphone time pages; UTC clock with time zone and DST.
 - [x] DAPNET rubrics: names, news, selection modes, editing on the web page.
 - [x] Event log of boots, battery levels and charging (off by default).
-- [ ] Validate on hardware: rubric names on air, the rubric number shown (29
-  against the gateway's 28), time zones, the event log, serial commands on
-  0.8.1, and baud rates other than 1200.
+- [x] Validate on hardware: rubric names on air, the rubric number shown,
+  time zones, the event log, serial commands, and baud rates other than 1200.
 - [x] Storage mode (charger shipping mode) in Settings, version 0.5.1.
-- [ ] Validate storage mode: enter on battery, wake with USB, and refusal while
+- [x] Validate storage mode: enter on battery, wake with USB, and refusal while
   on USB. (2026-12-05: entering works; no button wakes it, only USB. The
   screen said to hold PWR, which the board does not have; fixed after 0.8.4.)
 - [ ] Add function filtering.
 - [ ] Radio settings and validation. (Frequency is configurable.)
-- [ ] Validate on hardware, including persistence across power loss.
+- [x] Validate on hardware, including persistence across power loss.
 
 ## Stage 4 checklist
 
@@ -164,7 +167,7 @@ hardware validation is the last item.
 |---|---|---|
 | Initial receive frequency | Resolved | 438.800 MHz for initial live testing |
 | Board hardware revision | Open | Confirm from PCB/label |
-| TFT reset wiring | Resolved for POC | GPIO40, matching Bruce's tested target |
+| TFT reset wiring | Resolved | No reset pin (`TFT_RST=-1`); the panel starts reliably without one. GPIO40 is the speaker's word select |
 | Display library | Resolved for POC | Bruce-patched TFT_eSPI 2.5.43 |
 | Saved-page timestamp source | Resolved | DAPNET UTC time pages, shown in the chosen time zone |
 | Inbox/archive limits | Resolved | 50 personal, 20 per group, 250 in all |
@@ -187,6 +190,7 @@ Add dated results here as implementation proceeds.
 
 | Date | Stage | Build/revision | Test | Result | Notes |
 |---|---|---|---|---|---|
+| 2026-12-09 | Stages 1-3 | Physical board, in daily use | Hardware validation | Pass | Reported working: wheel and Back, sleep and wake, reception on air, rubric names and numbers, time zones, event log, serial commands, baud rates other than 1200, storage mode, and settings and messages kept across power loss |
 | 2026-12-05 | Stage 4 | Physical board, 0.8.5 | GPIO15 rail test | Finding | Radio shares the rail with the LEDs; rail draws 8.7 mA with the radio idle (about 7 mA LEDs and amplifier). See POWER.md |
 | 2026-12-05 | Stage 4 | VM (Vultr vx1-g-4c-16g-240s): PlatformIO 6.1.19 | Native tests and release build | Pass | 142/142; `espager32-0.8.4-*`; GPIO15 rail test at boot, not yet tested on hardware |
 | 2026-12-05 | Stage 4 | VM (Vultr vx1-g-4c-16g-240s): PlatformIO 6.1.19 | Native tests and release build | Pass | 142/142; `espager32-0.8.3-*`; Sleep current in Diagnostics, not yet tested on hardware |
@@ -296,3 +300,13 @@ Add dated results here as implementation proceeds.
 - Renamed the project ESPAGER32 (0.8.2). The firmware reports the new name;
   the web page and `config.py` also accept the old one, and old backups and
   release images still load.
+
+### 2026-12-08 to 2026-12-09
+
+- Web flasher: a Home page with pictures of the pager running ESPAGER32
+  (rendered screens on LilyGo's photo), a user guide (Docs), a logo, a GitHub
+  link and dark mode by default. The flasher itself is now the Programming page.
+- GitHub Actions: every pull request and push to `main` runs the native tests
+  and builds the firmware; tagged releases also do, and publish the ELF and
+  checksums with the merged image. Not yet run, as the repository is not yet on
+  GitHub.

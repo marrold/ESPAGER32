@@ -1,7 +1,8 @@
 # Battery saving ideas
 
 Ideas for saving more power beyond battery saver High. None of these are
-implemented or measured. Written 2026-11-30, firmware 0.8.1.
+implemented. Written 2026-11-30 for firmware 0.8.1; measurements added
+2026-12-05.
 
 Battery saver High is reliable: no missed pages seen. The pager wakes about
 every 10 minutes for transmissions that are not addressed to it.
@@ -66,13 +67,16 @@ So moving the CC1101's supply from FB2 to the NC footprint (VDD3V3) would let
 the firmware turn GPIO15 off while asleep, cutting the LEDs and amplifier and
 keeping the radio listening.
 
-If the board is most of it, options 1 to 3 below cannot add more than a day
-or so, and the next work is finding what in the board draws the current.
+The LEDs and amplifier, about 7 mA, are most of the ~9 mA. Options 1 to 3
+below only reduce the radio's ~2 mA, so they cannot add more than a day or so.
+The big saving needs the radio off the GPIO15 rail, or the LEDs removed, so the
+rail can be turned off while asleep.
 
 ## Measure first
 
-There are no current measurements yet (PROGRESS.md, Stage 4). The wakes every
-10 minutes probably cost less than they seem. A rough estimate: a 3-second
+Only the average (about 9 mA in High) and the rail (8.7 mA) have been
+measured; the radio's share below is an estimate. The wakes every 10 minutes
+probably cost less than they seem. A rough estimate: a 3-second
 transmission every 10 minutes at about 40 mA averages about 0.2 mA. Between
 wakes, the radio's wake-on-radio cycle (on 12.5% of the time at about 15 mA,
 so about 2 mA) plus the board's sleep current likely cost more.
@@ -147,20 +151,25 @@ matter.
   (`src/radio/baud.h`). About 75% would still catch every preamble, but saves
   only about a third of the radio's on-time and leaves less margin. Option 1
   saves more.
-- **The GPIO15 rail.** It also powers the LEDs and the amplifier (listed in
-  PROGRESS.md risks). If those parts do not sleep properly, they could draw
-  more than everything above.
+- **The GPIO15 rail.** Not small: the LEDs and amplifier on it draw about
+  7 mA, more than everything above. See the schematic notes and step 1 of the
+  suggested order.
 - **The 60-second timer wake** (`kSleepCheckMs` in `src/main.cpp`) costs
   almost nothing.
 
 ## Suggested order
 
-1. Measure sleep current in High with a USB power meter or a current meter on
-   the battery. A 10-minute stretch with no pages is enough.
-2. Check the diagnostics wake counters (`radioWakes`, `falseWakes`,
+1. Get the radio off the GPIO15 rail: move its supply from FB2 to the unfitted
+   VDD3V3 footprint, once its location is confirmed (LilyGO issue
+   [#87](https://github.com/Xinyuan-LilyGO/T-Embed-CC1101/issues/87)), or remove
+   the LEDs. Then have the firmware turn GPIO15 off while asleep. This saves
+   about 7 mA, most of the ~9 mA average.
+2. Compare **Sleep current** in Low and High to split the remaining current
+   into radio and board.
+3. Check the diagnostics wake counters (`radioWakes`, `falseWakes`,
    `preambleWakes`) to see how often the pager wakes and why. The wakes every
    10 minutes are probably DAPNET's regular broadcasts, such as the RIC 8
    transmitter ident or time messages.
-3. Do option 2.
-4. Do option 1, with a range test.
-5. Consider option 3 only if measurements still justify it.
+4. Do option 2.
+5. Do option 1, with a range test.
+6. Consider option 3 only if measurements still justify it.
