@@ -6,7 +6,10 @@ The ESPAGER32 firmware turns a [LilyGo T-Embed CC1101](https://github.com/Xinyua
 
 Install it, set it up and read the user guide at **<https://marrold.github.io/ESPAGER32/>**.
 
-![A T-Embed CC1101 running ESPAGER32, showing the home screen with one new message in the Inbox](web/screens/device-home.webp)
+<p align="center">
+  <img src="web/screens/device-home.webp" width="66%"
+    alt="A T-Embed CC1101 running ESPAGER32, showing the home screen with one new message in the Inbox">
+</p>
 
 ## Features
 
