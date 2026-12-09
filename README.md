@@ -21,7 +21,7 @@ The ESPAGER32 firmware turns a [LilyGo T-Embed CC1101](https://github.com/Xinyua
 ## Flashing
 
 The easiest way is the web flasher, in desktop Chrome or Edge:
-<https://marrold.github.io/ESPAGER32/>
+<https://marrold.github.io/ESPAGER32/#programming>
 
 Or download `espager32-<version>-merged.bin` from
 [Releases](https://github.com/marrold/ESPAGER32/releases) and flash it yourself:
@@ -38,7 +38,7 @@ are kept either way.
 
 ## Configuring
 
-Connect the pager to the [web flasher](https://marrold.github.io/ESPAGER32/)
+Connect the pager to the [web flasher](https://marrold.github.io/ESPAGER32/#programming)
 to set its RICs, frequency and other settings, back it up or restore it.
 
 Or use the serial commands in [PROTOCOL.md](PROTOCOL.md) over the USB port at
