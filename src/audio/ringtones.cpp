@@ -18,9 +18,12 @@ const Note kNokiaTune[] = {
     {988, 167},  {880, 167},  {554, 333}, {659, 333}, {880, 667},
 };
 
-// An approximation of a Motorola digital radio's start-up chirps.
+// A Motorola radio's start-up sound, transcribed from a recording: C4 G4 E4 C5,
+// two C6 beeps, then a quick C6 E6 G6 chirp.
 const Note kMotorola[] = {
-    {910, 90}, {0, 20}, {1215, 90}, {0, 20}, {1820, 160},
+    {262, 200},  {392, 200}, {330, 200},  {523, 170}, {0, 90},
+    {1047, 105}, {0, 75},    {1047, 160}, {0, 200},
+    {1047, 60},  {1319, 60}, {1568, 60},
 };
 
 const Note kBeep[] = {{2000, 150}};
